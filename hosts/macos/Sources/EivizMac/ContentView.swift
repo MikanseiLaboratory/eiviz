@@ -625,9 +625,12 @@ struct ContentView: View {
 
     private var audioBar: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            Text("Audio").fontWeight(.bold)
             HSplitView {
-                HStack(alignment: .bottom, spacing: 12) {
+                HStack(alignment: .top, spacing: 10) {
+                    Text("Audio")
+                        .fontWeight(.bold)
+                        .fixedSize()
+                        .padding(.top, 1)
                     ForEach(mixer.session.units) { unit in
                         meter(title: unit.name, unitId: unit.id)
                     }
@@ -692,23 +695,28 @@ struct ContentView: View {
         return mixer.session.scenes.first { $0.gpuId == slot.sceneGpuId }?.name ?? "Scene"
     }
 
+    /// Width shared by every mixer strip so the meters line up across channels.
+    private var channelWidth: CGFloat { 112 }
+    private var channelMeterHeight: CGFloat { 88 }
+
     private func meter(title: String, unitId: UInt64) -> some View {
         let peak = mixer.peaks[EIVIZ_AUDIO_BUS_PEAK_BASE | unitId] ?? (0, 0)
         let listening = mixer.session.headphoneListenKind == 1 && mixer.session.headphoneListenId == unitId
         let unit = mixer.session.units.first { $0.id == unitId }
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 10))
-            HStack(spacing: 2) {
-                Rectangle().fill(EivizTheme.status).frame(width: 8, height: CGFloat(4 + peak.0 * 36))
-                Rectangle().fill(EivizTheme.status).frame(width: 8, height: CGFloat(4 + peak.1 * 36))
-            }
-            .frame(height: 40, alignment: .bottom)
-            listenButton(on: listening) {
-                mixer.toggleHeadphoneListen(kind: 1, id: unitId)
-            }
-            gainSlider(
-                gain: { mixer.session.units.first { $0.id == unitId }?.audio.gain ?? 1 },
-                set: { value in
+        let gain = unit?.audio.gain ?? 1
+        return VStack(alignment: .center, spacing: 4) {
+            Text(title)
+                .font(.system(size: 10))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .help(title)
+            AudioLevelFader(
+                left: peak.0,
+                right: peak.1,
+                gain: gain,
+                height: channelMeterHeight,
+                onSet: { value in
                     mixer.applyUnitBusAudio(
                         unitId: unitId,
                         gain: value,
@@ -716,7 +724,7 @@ struct ContentView: View {
                         persist: false
                     )
                 },
-                end: {
+                onEnd: {
                     mixer.applyUnitBusAudio(
                         unitId: unitId,
                         gain: mixer.session.units.first { $0.id == unitId }?.audio.gain ?? 1,
@@ -725,48 +733,39 @@ struct ContentView: View {
                     )
                 }
             )
-            Button("M") {
-                let muted = mixer.session.units.first { $0.id == unitId }?.audio.mute ?? false
-                mixer.applyUnitBusAudio(
-                    unitId: unitId,
-                    gain: mixer.session.units.first { $0.id == unitId }?.audio.gain ?? 1,
-                    mute: !muted,
-                    persist: true
-                )
+            faderLabel(gain)
+            HStack(spacing: 2) {
+                listenButton(on: listening) {
+                    mixer.toggleHeadphoneListen(kind: 1, id: unitId)
+                }
+                muteButton(on: unit?.audio.mute == true) {
+                    let muted = mixer.session.units.first { $0.id == unitId }?.audio.mute ?? false
+                    mixer.applyUnitBusAudio(
+                        unitId: unitId,
+                        gain: mixer.session.units.first { $0.id == unitId }?.audio.gain ?? 1,
+                        mute: !muted,
+                        persist: true
+                    )
+                }
             }
-            .buttonStyle(OnOffButtonStyle(on: unit?.audio.mute == true, compact: true))
-            .help(L10n.t("audio.mute"))
         }
-    }
-
-    private func gainSlider(
-        gain: @escaping () -> Float,
-        set: @escaping (Float) -> Void,
-        end: @escaping () -> Void
-    ) -> some View {
-        Slider(
-            value: Binding(
-                get: { AudioMeter.slider(fromGain: gain()) },
-                set: { set(AudioMeter.gain(fromSlider: $0)) }
-            ),
-            in: 0 ... 1,
-            onEditingChanged: { editing in
-                if !editing { end() }
-            }
-        )
-        .frame(width: 64)
-        .controlSize(.mini)
-        .help(L10n.t("audio.gain"))
+        .frame(width: channelWidth, alignment: .leading)
     }
 
     private func inputMeter(_ input: InputEntry) -> some View {
         let pre = mixer.peaks[input.id] ?? (0, 0)
-        let peak = AudioMeter.post(left: pre.0, right: pre.1, gain: input.gain, mute: input.mute)
-        return VStack(alignment: .leading, spacing: 2) {
+        let current = mixer.session.inputs.first { $0.id == input.id }
+        let gain = current?.gain ?? input.gain
+        let mute = current?.mute ?? input.mute
+        let peak = AudioMeter.post(left: pre.0, right: pre.1, gain: gain, mute: mute)
+        return VStack(alignment: .center, spacing: 4) {
             HStack(spacing: 2) {
                 Text(input.listLabel(in: mixer.session, localFiles: !mixer.isRemote))
                     .font(.system(size: 10))
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(input.listLabel(in: mixer.session, localFiles: !mixer.isRemote))
+                Spacer(minLength: 0)
                 Button {
                     mixer.openAudioInput(input)
                 } label: {
@@ -776,56 +775,71 @@ struct ContentView: View {
                 .buttonStyle(.plain)
                 .help(L10n.t("audio.settings"))
             }
-            HStack(spacing: 2) {
-                Rectangle().fill(EivizTheme.status).frame(width: 8, height: CGFloat(4 + peak.0 * 36))
-                Rectangle().fill(EivizTheme.status).frame(width: 8, height: CGFloat(4 + peak.1 * 36))
-            }
-            .frame(height: 40, alignment: .bottom)
-            listenButton(on: mixer.session.headphoneListenKind == 2 && mixer.session.headphoneListenId == input.id) {
-                mixer.toggleHeadphoneListen(kind: 2, id: input.id)
-            }
-            gainSlider(
-                gain: { mixer.session.inputs.first { $0.id == input.id }?.gain ?? input.gain },
-                set: { value in
-                    mixer.applyInputAudio(id: input.id, units: input.audioUnits, gain: value, mute: input.mute)
+            .frame(maxWidth: .infinity)
+            AudioLevelFader(
+                left: peak.0,
+                right: peak.1,
+                gain: gain,
+                height: channelMeterHeight,
+                onSet: { value in
+                    mixer.applyInputAudio(id: input.id, units: current?.audioUnits ?? input.audioUnits, gain: value, mute: mute)
                 },
-                end: {}
+                onEnd: {}
             )
-            Button("M") {
-                let current = mixer.session.inputs.first { $0.id == input.id }
-                mixer.applyInputAudio(
-                    id: input.id,
-                    units: current?.audioUnits ?? input.audioUnits,
-                    gain: current?.gain ?? input.gain,
-                    mute: !(current?.mute ?? input.mute)
-                )
-            }
-            .buttonStyle(OnOffButtonStyle(on: input.mute, compact: true))
-            .help(L10n.t("audio.mute"))
-            if input.kind != .mix {
-                ForEach(mixer.session.units) { unit in
-                    let on = input.audioUnits.contains(unit.id) || mixer.inputFollows(input.id, unit: unit)
-                    Button {
-                        let turningOff = on
-                        var routes = input.audioUnits
-                        if turningOff {
-                            routes.removeAll { $0 == unit.id }
-                            mixer.clearAudioFollow(inputId: input.id, unitId: unit.id)
-                        } else if !routes.contains(unit.id) {
-                            routes.append(unit.id)
+            faderLabel(gain)
+            WrapFlowLayout(spacing: 2, minWidth: channelWidth) {
+                listenButton(on: mixer.session.headphoneListenKind == 2 && mixer.session.headphoneListenId == input.id) {
+                    mixer.toggleHeadphoneListen(kind: 2, id: input.id)
+                }
+                muteButton(on: mute) {
+                    mixer.applyInputAudio(
+                        id: input.id,
+                        units: current?.audioUnits ?? input.audioUnits,
+                        gain: current?.gain ?? input.gain,
+                        mute: !(current?.mute ?? input.mute)
+                    )
+                }
+                if input.kind != .mix {
+                    ForEach(mixer.session.units) { unit in
+                        let on = input.audioUnits.contains(unit.id) || mixer.inputFollows(input.id, unit: unit)
+                        Button {
+                            let turningOff = on
+                            var routes = input.audioUnits
+                            if turningOff {
+                                routes.removeAll { $0 == unit.id }
+                                mixer.clearAudioFollow(inputId: input.id, unitId: unit.id)
+                            } else if !routes.contains(unit.id) {
+                                routes.append(unit.id)
+                            }
+                            mixer.applyInputAudio(id: input.id, units: routes, gain: input.gain, mute: input.mute)
+                        } label: {
+                            Text("MU\(unit.id)")
                         }
-                        mixer.applyInputAudio(id: input.id, units: routes, gain: input.gain, mute: input.mute)
-                    } label: {
-                        Text("MU\(unit.id)")
+                        .buttonStyle(OnOffButtonStyle(on: on, compact: true))
+                        .help(L10n.format("audio.routeTip", unit.name))
                     }
-                    .buttonStyle(OnOffButtonStyle(on: on, compact: true))
-                    .help(L10n.format("audio.routeTip", unit.name))
                 }
             }
         }
+        .frame(width: channelWidth, alignment: .leading)
         .onTapGesture(count: 2) {
             mixer.openAudioInput(input)
         }
+    }
+
+    private func faderLabel(_ gain: Float) -> some View {
+        Text(AudioMeter.dbLabel(gain))
+            .font(.system(size: 9))
+            .monospacedDigit()
+            .foregroundStyle(EivizTheme.dim)
+            .frame(width: 52, alignment: .center)
+            .help(L10n.t("audio.gain"))
+    }
+
+    private func muteButton(on: Bool, action: @escaping () -> Void) -> some View {
+        Button("M", action: action)
+            .buttonStyle(OnOffButtonStyle(on: on, compact: true))
+            .help(L10n.t("audio.mute"))
     }
 
     private func listenButton(on: Bool, action: @escaping () -> Void) -> some View {
