@@ -1,31 +1,13 @@
 use crate::guard::LockExt;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::{RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-enum NdiVideoCmd {
-    Video {
-        packed: Arc<Vec<u8>>,
-        width: i32,
-        height: i32,
-        stride: i32,
-        pts: i64,
-        fps_num: i32,
-        fps_den: i32,
-    },
-}
-
-enum NdiCtrl {
-    Pump,
-    Shutdown,
-}
-
-use grafton_ndi::{
-    AudioFrame, BorrowedVideoFrame, Finder, FinderOptions, LineStrideOrSize, NDI, PixelFormat,
-    Receiver, ReceiverBandwidth, ReceiverColorFormat, ReceiverOptions, ScanType, Sender,
-    SenderOptions, Source, SourceAddress, VideoFrame,
+use avconduit::{
+    AudioFrame, ConduitError, Discovery, DiscoveryConfig, Event, Kinds, Metadata, PixelFormat,
+    Receiver, ReceiverConfig, SampleFormat, Sender, SenderConfig, SourceId, SourceInfo,
+    StreamQuality, VideoFrame,
 };
 
 use crate::abi::FMT_BGRA;
@@ -34,161 +16,240 @@ use crate::upload::{
     ingest_audio_live, write_slot,
 };
 
-static RUNTIME: OnceLock<Result<NDI, String>> = OnceLock::new();
-static FINDER: OnceLock<Result<Finder, String>> = OnceLock::new();
-/// The NDI SDK invalidates `NDIlib_find_get_current_sources` on the next call
-/// to the same instance. grafton-ndi copies immediately but does not serialize
-/// overlapping calls, so we lock around Finder use.
-static FINDER_OP: Mutex<()> = Mutex::new(());
+/// The receive thread's poll interval. Short enough that a quality change and
+/// audio drain do not add a frame of latency.
+const RECV_POLL: Duration = Duration::from_millis(4);
 
-fn runtime() -> Result<&'static NDI, String> {
-    match RUNTIME.get_or_init(|| {
-        preload_ndi_dylib();
-        NDI::new().map_err(|error| format!("NDI runtime: {error}"))
+/// How long a drop to the reduced stream waits, so a take or a T-bar that
+/// passes over an input does not make the receiver flap between streams.
+const QUALITY_DEBOUNCE: Duration = Duration::from_millis(200);
+
+/// How long discovery waits for the first source when the caller asks for one.
+const DISCOVERY_WAIT: Duration = Duration::from_secs(5);
+
+/// How long the startup warm-up keeps the browse alive before returning.
+const DISCOVERY_WARMUP: Duration = Duration::from_secs(2);
+
+/// One discovery instance for the process: the browse stays alive, so a
+/// `SourceId` learned from it stays usable.
+static DISCOVERY: OnceLock<Result<Discovery, String>> = OnceLock::new();
+
+fn discovery() -> Result<&'static Discovery, String> {
+    match DISCOVERY.get_or_init(|| {
+        Discovery::new(DiscoveryConfig::default())
+            .map_err(|error| format!("NDI discovery: {error}"))
     }) {
-        Ok(ndi) => Ok(ndi),
+        Ok(discovery) => Ok(discovery),
         Err(error) => Err(error.clone()),
     }
 }
 
-fn preload_ndi_dylib() {
-    #[cfg(target_os = "macos")]
-    {
-        let mut dirs = Vec::new();
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(dir) = exe.parent() {
-                dirs.push(dir.to_path_buf());
-            }
-        }
-        if let Ok(cwd) = std::env::current_dir() {
-            dirs.push(cwd);
-        }
-        for dir in dirs {
-            for name in ["libndi.dylib", "libndi.6.dylib"] {
-                let path = dir.join(name);
-                if !path.is_file() {
-                    continue;
-                }
-                if let Ok(c_path) = std::ffi::CString::new(path.to_string_lossy().as_bytes()) {
-                    unsafe {
-                        let _ = macos::dlopen(c_path.as_ptr(), 1);
-                    }
-                    return;
-                }
-            }
-        }
-    }
+fn refresh(discovery: &Discovery) -> Result<Vec<SourceInfo>, String> {
+    discovery
+        .refresh()
+        .map_err(|error| format!("NDI discovery refresh: {error}"))?;
+    Ok(discovery.sources())
 }
 
-#[cfg(target_os = "macos")]
-mod macos {
-    unsafe extern "C" {
-        pub fn dlopen(path: *const std::ffi::c_char, mode: i32) -> *mut std::ffi::c_void;
-    }
+fn names_of(sources: &[SourceInfo]) -> Vec<String> {
+    sources.iter().map(|source| source.name.clone()).collect()
 }
 
-fn finder() -> Result<&'static Finder, String> {
-    match FINDER.get_or_init(|| {
-        let ndi = runtime()?;
-        Finder::new(
-            ndi,
-            &FinderOptions::builder().show_local_sources(true).build(),
-        )
-        .map_err(|error| error.to_string())
-    }) {
-        Ok(finder) => Ok(finder),
-        Err(error) => Err(error.clone()),
-    }
-}
-
-fn with_finder<T>(f: impl FnOnce(&Finder) -> Result<T, String>) -> Result<T, String> {
-    let finder = finder()?;
-    let _guard = FINDER_OP
-        .lock()
-        .map_err(|_| "ndi finder lock".to_string())?;
-    f(finder)
-}
-
+/// Starts the browse early so the first discovery list is populated.
 pub fn warm_finder() {
-    let _ = with_finder(|finder| {
-        let _ = finder.wait_for_sources(Duration::from_secs(2));
-        Ok(())
-    });
+    let Ok(discovery) = discovery() else {
+        return;
+    };
+    let deadline = Instant::now() + DISCOVERY_WARMUP;
+    while Instant::now() < deadline {
+        if refresh(discovery).is_ok_and(|sources| !sources.is_empty()) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+pub fn discover_sources() -> Result<Vec<String>, String> {
+    let discovery = discovery()?;
+    let deadline = Instant::now() + DISCOVERY_WAIT;
+    loop {
+        let sources = refresh(discovery)?;
+        if !sources.is_empty() || Instant::now() >= deadline {
+            return Ok(names_of(&sources));
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Snapshot only. Control-plane discover must not block live ops for 5s.
+pub fn current_source_names() -> Result<Vec<String>, String> {
+    let discovery = discovery()?;
+    refresh(discovery).map(|sources| names_of(&sources))
+}
+
+/// How long a connect waits for a named source to appear in discovery.
+const CONNECT_DISCOVERY_WAIT: Duration = Duration::from_secs(2);
+
+/// What a connect query resolved to.
+enum Target {
+    /// A source the running discovery knows about.
+    Discovered(SourceId),
+    /// `host:port` after the name in `name@host:port`, or the whole query when
+    /// it names no source. Opening by address skips discovery.
+    Address(String),
+}
+
+fn resolve_target(query: &str) -> Result<Target, String> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Err("NDI source name is empty".into());
+    }
+    let discovery = discovery()?;
+    let deadline = Instant::now() + CONNECT_DISCOVERY_WAIT;
+    loop {
+        let sources = refresh(discovery)?;
+        if let Some(source) = sources
+            .iter()
+            .find(|source| source.name.eq_ignore_ascii_case(trimmed))
+        {
+            return Ok(Target::Discovered(source.id.clone()));
+        }
+        let needle = trimmed.to_ascii_lowercase();
+        let matches: Vec<&SourceInfo> = sources
+            .iter()
+            .filter(|source| source.name.to_ascii_lowercase().contains(&needle))
+            .collect();
+        if let [only] = matches.as_slice() {
+            return Ok(Target::Discovered(only.id.clone()));
+        }
+        if Instant::now() >= deadline {
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    if let Some((name, address)) = trimmed.rsplit_once('@') {
+        let name = name.trim();
+        let address = address.trim();
+        if !name.is_empty() && !address.is_empty() {
+            return Ok(Target::Address(address.to_string()));
+        }
+    }
+    Err(format!("NDI source {trimmed:?} is not visible"))
+}
+
+/// The receive-quality policy of one input, as the internal ABI spells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum QualityPolicy {
+    /// Full only on PGM.
+    Program,
+    /// Full on PGM or PVW (the default).
+    ProgramPreview,
+    AlwaysFull,
+    AlwaysReduced,
+}
+
+impl QualityPolicy {
+    fn from_abi(value: u32) -> Self {
+        match value {
+            crate::abi::NDI_QUALITY_PROGRAM => Self::Program,
+            crate::abi::NDI_QUALITY_PROGRAM_PREVIEW => Self::ProgramPreview,
+            crate::abi::NDI_QUALITY_ALWAYS_FULL => Self::AlwaysFull,
+            crate::abi::NDI_QUALITY_ALWAYS_REDUCED => Self::AlwaysReduced,
+            _ => Self::ProgramPreview,
+        }
+    }
+
+    /// The stream this input should be asking for right now.
+    fn want_full(self, on_program: bool, on_preview: bool) -> bool {
+        match self {
+            Self::Program => on_program,
+            Self::ProgramPreview => on_program || on_preview,
+            Self::AlwaysFull => true,
+            Self::AlwaysReduced => false,
+        }
+    }
+}
+
+fn quality_label(quality: StreamQuality) -> &'static str {
+    match quality {
+        StreamQuality::Full => "full",
+        StreamQuality::Reduced => "reduced",
+    }
+}
+
+fn pts_100ns(pts: Option<Duration>) -> i64 {
+    pts.map(|pts| i64::try_from(pts.as_nanos() / 100).unwrap_or(i64::MAX))
+        .unwrap_or(0)
 }
 
 pub struct NdiReceiver {
     stop: Arc<AtomicBool>,
+    on_program: Arc<AtomicBool>,
+    on_preview: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
 }
 
 impl NdiReceiver {
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         source_id: u64,
         address: String,
         uploads: Arc<Mutex<UploadStore>>,
         gpu: Option<GpuIngest>,
         frame_buffer_frames: u32,
-        low_bandwidth: u32,
+        quality_policy: u32,
     ) -> Result<Self, String> {
         let depth = frame_buffer_frames.clamp(1, 8);
-        let ndi = runtime()?;
-        let source = resolve_source(&address)?;
+        let policy = QualityPolicy::from_abi(quality_policy);
+        let target = resolve_target(&address)?;
+        let config = ReceiverConfig {
+            kinds: Kinds::VIDEO | Kinds::AUDIO,
+            // The relay transport decodes to RGBA8; ask for it explicitly so a
+            // change in the transport's native layout cannot reach ingest.
+            preferred_format: Some(PixelFormat::Rgba8),
+            ..ReceiverConfig::default()
+        };
+        let receiver = match target {
+            Target::Discovered(id) => Receiver::open(id, config),
+            Target::Address(address) => Receiver::open_at(&address, config),
+        }
+        .map_err(|error| format!("NDI receive {source_id}: {error}"))?;
         let stop = Arc::new(AtomicBool::new(false));
+        let on_program = Arc::new(AtomicBool::new(false));
+        let on_preview = Arc::new(AtomicBool::new(false));
         let stop_thread = Arc::clone(&stop);
-        // Bandwidth is chosen at create time. Dynamic Highest/Lowest switching
-        // needs Advanced SDK 6.1 `NDIlib_recv_set_bandwidth` (Vendor ID). Implement
-        // that path when Advanced SDK is available.
-        let receiver = open_receiver(ndi, &source, source_id, low_bandwidth != 0)?;
+        let on_program_thread = Arc::clone(&on_program);
+        let on_preview_thread = Arc::clone(&on_preview);
         let join = thread::Builder::new()
             .name(format!("eiviz-ndi-{source_id}"))
             .spawn(move || {
-                {
-                    let mut store = uploads.lock_or_recover();
-                    store.ensure_playout(
-                        source_id,
-                        16,
-                        16,
-                        CpuFormat::from_abi(FMT_BGRA).expect("BGRA"),
-                        depth,
-                    );
-                }
-                let mut gpu_ring = GpuUploadRing::new();
-                #[cfg(any(windows, target_os = "macos"))]
-                let mut ingest_ring: Option<crate::rebar::FrameIngestRing> = None;
-                let mut gpu_warned = false;
-                let mut last_error = String::new();
-                while !stop_thread.load(Ordering::Relaxed) {
-                    match receiver.video().try_capture(Duration::from_millis(4)) {
-                        Ok(Some(frame)) => ingest_video(
-                            &uploads,
-                            gpu.as_ref(),
-                            &mut gpu_ring,
-                            #[cfg(any(windows, target_os = "macos"))]
-                            &mut ingest_ring,
-                            &mut gpu_warned,
-                            &mut last_error,
-                            source_id,
-                            depth,
-                            &frame,
-                        ),
-                        Ok(None) => {}
-                        Err(_) => {}
-                    }
-                    loop {
-                        match receiver.audio().try_capture(Duration::ZERO) {
-                            Ok(Some(audio)) => {
-                                ingest_audio_live(&uploads, source_id, to_audio(&audio));
-                            }
-                            _ => break,
-                        }
-                    }
-                }
+                receive_loop(
+                    source_id,
+                    receiver,
+                    policy,
+                    uploads,
+                    gpu,
+                    depth,
+                    stop_thread,
+                    on_program_thread,
+                    on_preview_thread,
+                );
             })
             .map_err(|error| error.to_string())?;
         Ok(Self {
             stop,
+            on_program,
+            on_preview,
             join: Some(join),
         })
+    }
+
+    /// Publishes the input's PGM/PVW role to the receive thread. The thread
+    /// translates the role through the input's policy and asks the open
+    /// session for the matching stream.
+    pub fn apply_roles(&self, on_program: bool, on_preview: bool) {
+        self.on_program.store(on_program, Ordering::Relaxed);
+        self.on_preview.store(on_preview, Ordering::Relaxed);
     }
 }
 
@@ -201,329 +262,187 @@ impl Drop for NdiReceiver {
     }
 }
 
-pub struct NdiSender {
-    video_tx: Option<SyncSender<NdiVideoCmd>>,
-    audio_tx: Option<SyncSender<AudioPacket>>,
-    ctrl_tx: Option<SyncSender<NdiCtrl>>,
-    worker: Option<JoinHandle<()>>,
-    pub(crate) connections: Arc<AtomicU32>,
-    pack_ms: f32,
-    sdk_ms: f32,
-}
+#[allow(clippy::too_many_arguments)]
+fn receive_loop(
+    source_id: u64,
+    receiver: Receiver,
+    policy: QualityPolicy,
+    uploads: Arc<Mutex<UploadStore>>,
+    gpu: Option<GpuIngest>,
+    depth: u32,
+    stop: Arc<AtomicBool>,
+    on_program: Arc<AtomicBool>,
+    on_preview: Arc<AtomicBool>,
+) {
+    {
+        let mut store = uploads.lock_or_recover();
+        store.ensure_playout(
+            source_id,
+            16,
+            16,
+            CpuFormat::from_abi(FMT_BGRA).expect("BGRA"),
+            depth,
+        );
+    }
+    // RGBA8 -> BGRA staging, reused for every frame. The ingest contract and
+    // the CPU/GPU rings stay BGRA; only the transport's layout differs.
+    let mut staging = Vec::new();
+    let mut quality = receiver.requested_quality();
+    let mut dropped_at: Option<Instant> = None;
+    let mut last_size: Option<(u32, u32)> = None;
+    let mut peer_reported = false;
+    let mut metadata_logged = false;
+    let mut format_error = false;
+    let mut gpu_ring = GpuUploadRing::new();
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut ingest_ring: Option<crate::rebar::FrameIngestRing> = None;
+    let mut gpu_warned = false;
+    let mut last_error = String::new();
 
-impl NdiSender {
-    pub fn start(name: &str) -> Result<Self, String> {
-        let ndi = runtime()?;
-        // eiviz paces submits on SharedMediaClock. The NDI SDK still requires
-        // one clock; clock_audio(true) blocked send_audio after GPU encode
-        // (issue 141), so video is the required clock. Audio stays unclocked.
-        let options = SenderOptions::builder(name)
-            .clock_video(true)
-            .clock_audio(false)
-            .build();
-        let mut sender = Sender::new(ndi, &options).map_err(|error| error.to_string())?;
-        let (video_tx, video_rx) = sync_channel::<NdiVideoCmd>(1);
-        let (audio_tx, audio_rx) = sync_channel::<AudioPacket>(16);
-        let (ctrl_tx, ctrl_rx) = sync_channel::<NdiCtrl>(4);
-        let connections = Arc::new(AtomicU32::new(0));
-        let connections_thread = Arc::clone(&connections);
-        let worker = thread::Builder::new()
-            .name("eiviz-ndi-send".into())
-            .spawn(move || {
-                let mut inflight: Option<Arc<Vec<u8>>> = None;
-                loop {
-                    while let Ok(ctrl) = ctrl_rx.try_recv() {
-                        match ctrl {
-                            NdiCtrl::Shutdown => {
-                                sender.flush_async_blocking();
-                                drop(inflight);
-                                return;
-                            }
-                            NdiCtrl::Pump => {
-                                let count = sender.connection_count(Duration::ZERO).unwrap_or(0);
-                                connections_thread.store(count as u32, Ordering::Relaxed);
-                            }
-                        }
+    while !stop.load(Ordering::Relaxed) && !crate::diag::is_fatal() {
+        let wanted = policy.want_full(
+            on_program.load(Ordering::Relaxed),
+            on_preview.load(Ordering::Relaxed),
+        );
+        let target = if wanted {
+            dropped_at = None;
+            StreamQuality::Full
+        } else if dropped_at.get_or_insert_with(Instant::now).elapsed() >= QUALITY_DEBOUNCE {
+            StreamQuality::Reduced
+        } else {
+            quality
+        };
+        if target != quality && (wanted || target == StreamQuality::Reduced) {
+            match receiver.request_quality(target) {
+                Ok(()) => {
+                    quality = target;
+                    crate::diag::info(&format!(
+                        "eiviz ndi {source_id}: requested the {} stream (pgm={} pvw={})",
+                        quality_label(target),
+                        on_program.load(Ordering::Relaxed),
+                        on_preview.load(Ordering::Relaxed),
+                    ));
+                }
+                Err(ConduitError::Unsupported(what)) => {
+                    quality = target;
+                    crate::diag::warn(&format!(
+                        "eiviz ndi {source_id}: this transport cannot change quality: {what}"
+                    ));
+                }
+                Err(error) => {
+                    // The receiver still remembers the request and asks for it
+                    // again after a reconnect, so one log line is enough.
+                    crate::diag::error_throttled(&format!(
+                        "eiviz ndi {source_id}: quality request failed: {error}"
+                    ));
+                    quality = target;
+                }
+            }
+        }
+
+        match receiver.recv(RECV_POLL) {
+            Some(Event::Video(frame)) => {
+                if frame.format() != PixelFormat::Rgba8 {
+                    if !format_error {
+                        format_error = true;
+                        crate::diag::error(&format!(
+                            "eiviz ndi {source_id}: refused a {:?} picture; ingest needs RGBA8",
+                            frame.format()
+                        ));
                     }
-                    while let Ok(audio) = audio_rx.try_recv() {
-                        if let Ok(frame) = build_audio_frame(&audio) {
-                            sender.send_audio(&frame);
-                        }
+                } else {
+                    let size = (frame.width(), frame.height());
+                    if last_size != Some(size) {
+                        last_size = Some(size);
+                        let statistics = receiver.statistics();
+                        crate::diag::info(&format!(
+                            "eiviz ndi {source_id}: requested={} received={}x{} frames={} reconnects={}",
+                            quality_label(receiver.requested_quality()),
+                            frame.width(),
+                            frame.height(),
+                            statistics.video.frames,
+                            statistics.reconnects,
+                        ));
                     }
-                    match video_rx.recv_timeout(Duration::from_millis(2)) {
-                        Ok(NdiVideoCmd::Video {
-                            packed,
-                            width,
-                            height,
-                            stride,
-                            pts,
-                            fps_num,
-                            fps_den,
-                        }) => {
-                            // SAFETY: packed is tightly packed UYVY at width*2.
-                            // The SDK keeps the pointer until the next async
-                            // submit or flush_async_blocking. The token cannot
-                            // be stored: it borrows Sender, so audio/pump would
-                            // be impossible. Forget avoids an immediate flush;
-                            // the next submit waits, and shutdown flushes first.
-                            let borrowed = unsafe {
-                                BorrowedVideoFrame::from_parts_unchecked(
-                                    packed.as_ref(),
-                                    width,
-                                    height,
-                                    PixelFormat::UYVY.into(),
-                                    fps_num,
-                                    fps_den,
-                                    width as f32 / height.max(1) as f32,
-                                    ScanType::Progressive,
-                                    pts,
-                                    LineStrideOrSize::LineStrideBytes(stride),
-                                    None,
-                                    pts,
-                                )
-                            };
-                            let token = sender.send_video_async(&borrowed);
-                            std::mem::forget(token);
-                            inflight = Some(packed);
-                        }
-                        Err(RecvTimeoutError::Timeout) => {}
-                        Err(RecvTimeoutError::Disconnected) => {
-                            sender.flush_async_blocking();
-                            drop(inflight);
-                            return;
-                        }
+                    if let Some(bgra) = rgba_to_bgra(&frame, &mut staging) {
+                        ingest_video(
+                            &uploads,
+                            gpu.as_ref(),
+                            &mut gpu_ring,
+                            #[cfg(any(windows, target_os = "macos"))]
+                            &mut ingest_ring,
+                            &mut gpu_warned,
+                            &mut last_error,
+                            source_id,
+                            depth,
+                            bgra,
+                            frame.width().max(2),
+                            frame.height().max(2),
+                            width_bytes(frame.width().max(2)),
+                            pts_100ns(frame.pts()),
+                            frame.format(),
+                            frame.data().len(),
+                        );
                     }
                 }
-            })
-            .map_err(|error| error.to_string())?;
-        Ok(Self {
-            video_tx: Some(video_tx),
-            audio_tx: Some(audio_tx),
-            ctrl_tx: Some(ctrl_tx),
-            worker: Some(worker),
-            connections,
-            pack_ms: 0.0,
-            sdk_ms: 0.0,
-        })
-    }
-
-    pub fn pump(&mut self) -> Result<bool, String> {
-        // Always encode. connection_count can stay 0 on macOS until a receiver
-        // has already seen a source, so gating on it hides the sender entirely.
-        let tx = self
-            .ctrl_tx
-            .as_ref()
-            .ok_or_else(|| "ndi sender stopped".to_string())?;
-        match tx.try_send(NdiCtrl::Pump) {
-            Ok(()) | Err(TrySendError::Full(_)) => Ok(true),
-            Err(TrySendError::Disconnected(_)) => Err("ndi sender stopped".into()),
+            }
+            Some(Event::Audio(frame)) => {
+                ingest_audio_live(&uploads, source_id, to_audio(&frame));
+            }
+            Some(Event::Metadata(metadata)) => {
+                if !metadata_logged {
+                    metadata_logged = true;
+                    crate::diag::info(&format!(
+                        "eiviz ndi {source_id}: metadata {}",
+                        metadata.text
+                    ));
+                }
+            }
+            Some(Event::State(state)) => {
+                crate::diag::info(&format!("eiviz ndi {source_id}: state {state:?}"));
+            }
+            Some(_) => {}
+            None => {}
         }
-    }
-
-    pub fn send_video_uyvy(
-        &mut self,
-        width: u32,
-        height: u32,
-        stride: u32,
-        pts: i64,
-        pixels: Arc<Vec<u8>>,
-        fps_num: u32,
-        fps_den: u32,
-    ) -> Result<(), String> {
-        let timed = crate::diag::profile_send();
-        let t0 = timed.then(std::time::Instant::now);
-        let packed = packed_uyvy(width, height, stride, pixels);
-        if let Some(t0) = t0 {
-            self.pack_ms = t0.elapsed().as_secs_f32() * 1000.0;
+        // Drain audio that arrived beside the picture. The typed helper keeps
+        // any video it sees for the next `recv`, so nothing is dropped.
+        while let Some(frame) = receiver.recv_audio_timeout(Duration::ZERO) {
+            ingest_audio_live(&uploads, source_id, to_audio(&frame));
         }
-        let width_i = width.max(1) as i32;
-        let height_i = height.max(1) as i32;
-        let packed_stride = width_i.saturating_mul(2);
-        let t1 = timed.then(std::time::Instant::now);
-        let tx = self
-            .video_tx
-            .as_ref()
-            .ok_or_else(|| "ndi sender stopped".to_string())?;
-        match tx.try_send(NdiVideoCmd::Video {
-            packed,
-            width: width_i,
-            height: height_i,
-            stride: packed_stride,
-            pts,
-            fps_num: fps_num.max(1) as i32,
-            fps_den: fps_den.max(1) as i32,
-        }) {
-            Ok(()) | Err(TrySendError::Full(_)) => {}
-            Err(TrySendError::Disconnected(_)) => return Err("ndi sender stopped".into()),
-        }
-        if let Some(t1) = t1 {
-            self.sdk_ms = t1.elapsed().as_secs_f32() * 1000.0;
-        }
-        Ok(())
-    }
-
-    pub fn last_send_ms(&self) -> (f32, f32) {
-        (self.pack_ms, self.sdk_ms)
-    }
-
-    pub fn send_audio(&mut self, audio: &AudioPacket) -> Result<(), String> {
-        if audio.samples_per_channel <= 0 || audio.pcm_planar_f32.is_empty() {
-            return Ok(());
-        }
-        let tx = self
-            .audio_tx
-            .as_ref()
-            .ok_or_else(|| "ndi sender stopped".to_string())?;
-        match tx.try_send(audio.clone()) {
-            Ok(()) | Err(TrySendError::Full(_)) => Ok(()),
-            Err(TrySendError::Disconnected(_)) => Err("ndi sender stopped".into()),
+        if !peer_reported
+            && let Some(peer) = receiver.peer_info()
+            && peer.name.is_some()
+        {
+            peer_reported = true;
+            crate::diag::info(&format!(
+                "eiviz ndi {source_id}: peer {:?} program={} preview={}",
+                peer.name.as_deref().unwrap_or(""),
+                peer.on_program,
+                peer.on_preview,
+            ));
         }
     }
 }
 
-impl Drop for NdiSender {
-    fn drop(&mut self) {
-        // Never block in drop: if the control queue is full, dropping `video_tx` below
-        // disconnects the worker, which flushes and exits on its own.
-        if let Some(tx) = self.ctrl_tx.take() {
-            let _ = tx.try_send(NdiCtrl::Shutdown);
-        }
-        self.video_tx.take();
-        self.audio_tx.take();
-        if let Some(handle) = self.worker.take() {
-            crate::diag::join_timeout(handle, Duration::from_secs(2), "ndi-send");
-        }
+/// The frame's tightly packed BGRA copy, or `None` when the transport did not
+/// deliver RGBA8.
+fn rgba_to_bgra<'a>(frame: &VideoFrame, staging: &'a mut Vec<u8>) -> Option<&'a [u8]> {
+    if frame.format() != PixelFormat::Rgba8 {
+        return None;
     }
+    let width = frame.width().max(2);
+    let height = frame.height().max(2);
+    let stride = width as usize * 4;
+    staging.resize(stride.saturating_mul(height as usize), 0);
+    crate::simd::rgba_to_bgra_rows(frame.data(), frame.stride(), staging, stride, width, height);
+    Some(staging.as_slice())
 }
 
-fn build_audio_frame(audio: &AudioPacket) -> Result<AudioFrame, String> {
-    let channels = audio.channels.max(1);
-    let samples = audio.samples_per_channel.max(1);
-    let floats = &audio.pcm_planar_f32;
-    if floats.is_empty() {
-        return Err("empty audio".into());
-    }
-    let expected = channels as usize * samples as usize;
-    let data = if floats.len() == expected {
-        floats.clone()
-    } else {
-        let n = floats.len().min(expected);
-        let mut trimmed = vec![0.0f32; expected];
-        trimmed[..n].copy_from_slice(&floats[..n]);
-        trimmed
-    };
-    AudioFrame::builder()
-        .sample_rate(audio.sample_rate.max(1))
-        .channels(channels)
-        .samples(samples)
-        .timestamp(audio.timestamp)
-        .timecode(audio.timestamp)
-        .data(data)
-        .build()
-        .map_err(|error| error.to_string())
+fn width_bytes(width: u32) -> usize {
+    width.max(1) as usize * 4
 }
 
-fn open_receiver(
-    ndi: &NDI,
-    source: &Source,
-    source_id: u64,
-    low_bandwidth: bool,
-) -> Result<Receiver, String> {
-    let options = ReceiverOptions::builder(source.clone())
-        .color(ReceiverColorFormat::UYVY_BGRA)
-        .bandwidth(if low_bandwidth {
-            ReceiverBandwidth::Lowest
-        } else {
-            ReceiverBandwidth::Highest
-        })
-        .allow_video_fields(false)
-        .name(format!("eiviz-ndi-{source_id}"))
-        .build();
-    Receiver::new(ndi, &options).map_err(|error| error.to_string())
-}
-
-pub fn discover_sources() -> Result<Vec<String>, String> {
-    let sources = with_finder(|finder| {
-        let snapshot = finder
-            .current_sources()
-            .map_err(|error| error.to_string())?;
-        if !snapshot.is_empty() {
-            return Ok(snapshot);
-        }
-        // mDNS / unicast responders trickle in. A single wait_for_sources
-        // returns on the first change and can miss the rest.
-        finder
-            .find_sources(Duration::from_secs(5))
-            .map_err(|error| error.to_string())
-    })?;
-    Ok(names_of(sources))
-}
-
-/// Snapshot only. Control-plane discover must not block live ops for 5s.
-pub fn current_source_names() -> Result<Vec<String>, String> {
-    with_finder(|finder| {
-        finder
-            .current_sources()
-            .map_err(|error| error.to_string())
-            .map(names_of)
-    })
-}
-
-fn names_of(sources: Vec<Source>) -> Vec<String> {
-    sources
-        .into_iter()
-        .map(|source| source.to_string())
-        .collect()
-}
-
-fn resolve_source(query: &str) -> Result<Source, String> {
-    let trimmed = query.trim();
-    if trimmed.is_empty() {
-        return Err("NDI source name is empty".into());
-    }
-    if let Ok(sources) =
-        with_finder(|finder| finder.current_sources().map_err(|error| error.to_string()))
-    {
-        if let Some(source) = sources.iter().find(|source| {
-            source.to_string().eq_ignore_ascii_case(trimmed)
-                || source.name.eq_ignore_ascii_case(trimmed)
-        }) {
-            return Ok(source.clone());
-        }
-        let needle = trimmed.to_ascii_lowercase();
-        let mut matches = sources.into_iter().filter(|source| {
-            source.to_string().to_ascii_lowercase().contains(&needle)
-                || source.name.to_ascii_lowercase().contains(&needle)
-        });
-        if let (Some(only), None) = (matches.next(), matches.next()) {
-            return Ok(only);
-        }
-    }
-    Ok(source_from_query(trimmed))
-}
-
-pub(crate) fn source_from_query(query: &str) -> Source {
-    let trimmed = query.trim();
-    if let Some((name, addr)) = trimmed.rsplit_once('@')
-        && !name.is_empty()
-        && !addr.is_empty()
-    {
-        let address = if addr.contains("://") {
-            SourceAddress::Url(addr.to_string())
-        } else {
-            SourceAddress::Ip(addr.to_string())
-        };
-        return Source {
-            name: name.to_string(),
-            address,
-        };
-    }
-    Source {
-        name: trimmed.to_string(),
-        address: SourceAddress::None,
-    }
-}
-
+#[allow(clippy::too_many_arguments)]
 fn ingest_video(
     uploads: &Mutex<UploadStore>,
     gpu: Option<&GpuIngest>,
@@ -535,24 +454,14 @@ fn ingest_video(
     last_error: &mut String,
     source_id: u64,
     depth: u32,
-    frame: &VideoFrame,
+    bgra: &[u8],
+    width: u32,
+    height: u32,
+    stride: usize,
+    pts: i64,
+    source_format: PixelFormat,
+    source_bytes: usize,
 ) {
-    let width = frame.width().max(2) as u32;
-    let height = frame.height().max(2) as u32;
-    let pixel_format = frame.pixel_format();
-    let format = match pixel_format {
-        PixelFormat::UYVY => CpuFormat::Uyvy,
-        PixelFormat::RGBA | PixelFormat::RGBX => CpuFormat::Rgba,
-        _ => CpuFormat::Bgra,
-    };
-    let bpp = match format {
-        CpuFormat::Uyvy => 2usize,
-        _ => 4usize,
-    };
-    let stride = match frame.line_stride_or_size() {
-        LineStrideOrSize::LineStrideBytes(stride) if stride > 0 => stride as usize,
-        _ => width as usize * bpp,
-    };
     if let Some(gpu) = gpu.filter(|gpu| gpu.ndi_gpu.load(Ordering::Relaxed)) {
         // With GPU ingest enabled a failed upload drops the frame: silently switching to the
         // CPU path would change latency and load behind the operator's back.
@@ -569,25 +478,16 @@ fn ingest_video(
                 );
                 return;
             };
-            let packed = matches!(format, CpuFormat::Uyvy | CpuFormat::Uyva);
-            let bgra = format == CpuFormat::Bgra;
-            let tex_format = if packed {
-                wgpu::TextureFormat::Rgba8Unorm
-            } else if bgra {
-                wgpu::TextureFormat::Bgra8Unorm
-            } else {
-                wgpu::TextureFormat::Rgba8Unorm
-            };
             match ring.upload(
-                frame.data(),
+                bgra,
                 stride,
-                width as usize * bpp,
+                width as usize * 4,
                 width,
                 height,
-                packed,
-                bgra,
-                tex_format,
-                frame.timestamp(),
+                false,
+                true,
+                wgpu::TextureFormat::Bgra8Unorm,
+                pts,
             ) {
                 Ok(uploaded) => {
                     last_error.clear();
@@ -598,9 +498,9 @@ fn ingest_video(
                         depth,
                         width,
                         height,
-                        pixel_format,
+                        source_format,
                         stride,
-                        frame,
+                        source_bytes,
                         uploaded,
                         ring.vram_bytes(),
                         "host",
@@ -610,15 +510,7 @@ fn ingest_video(
             }
             return;
         }
-        match gpu_ring.upload(
-            gpu,
-            frame.data(),
-            stride,
-            width,
-            height,
-            format,
-            frame.timestamp(),
-        ) {
+        match gpu_ring.upload(gpu, bgra, stride, width, height, CpuFormat::Bgra, pts) {
             Ok(uploaded) => {
                 last_error.clear();
                 finish_gpu_frame(
@@ -628,9 +520,9 @@ fn ingest_video(
                     depth,
                     width,
                     height,
-                    pixel_format,
+                    source_format,
                     stride,
-                    frame,
+                    source_bytes,
                     uploaded,
                     gpu_ring.vram_bytes(),
                     "queue",
@@ -640,25 +532,24 @@ fn ingest_video(
         }
         return;
     }
-    let opaque_x = matches!(pixel_format, PixelFormat::BGRX | PixelFormat::RGBX);
-    let (mut pixels, format, width, height) = {
+    let (mut pixels, _, width, height) = {
         let mut store = uploads.lock_or_recover();
-        match store.take_playout_buf(source_id, width, height, format, depth) {
+        match store.take_playout_buf(source_id, width, height, CpuFormat::Bgra, depth) {
             Some(ready) => ready,
             None => return,
         }
     };
     write_slot(
         &mut pixels,
-        frame.data(),
+        bgra,
         stride,
         width,
         height,
-        format,
-        opaque_x,
+        CpuFormat::Bgra,
+        false,
     );
     let mut store = uploads.lock_or_recover();
-    store.finish_playout_cpu(source_id, pixels, frame.timestamp());
+    store.finish_playout_cpu(source_id, pixels, pts);
 }
 
 fn report_ingest_error(last_error: &mut String, source_id: u64, error: String) {
@@ -669,6 +560,7 @@ fn report_ingest_error(last_error: &mut String, source_id: u64, error: String) {
     *last_error = error;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn finish_gpu_frame(
     uploads: &Mutex<UploadStore>,
     gpu_warned: &mut bool,
@@ -676,17 +568,16 @@ fn finish_gpu_frame(
     depth: u32,
     width: u32,
     height: u32,
-    pixel_format: PixelFormat,
+    source_format: PixelFormat,
     stride: usize,
-    frame: &VideoFrame,
+    source_bytes: usize,
     uploaded: GpuVideoFrame,
     ring_vram: u64,
     path: &str,
 ) {
     if !*gpu_warned {
         eprintln!(
-            "ndi gpu {source_id} {width}x{height} {pixel_format:?} stride={stride} bytes={} path={path}",
-            frame.data().len()
+            "ndi gpu {source_id} {width}x{height} {source_format:?}->BGRA stride={stride} bytes={source_bytes} path={path}"
         );
         *gpu_warned = true;
     }
@@ -697,32 +588,170 @@ fn finish_gpu_frame(
 }
 
 fn to_audio(frame: &AudioFrame) -> AudioPacket {
-    let channels = frame.num_channels().max(1) as usize;
-    let samples = frame.num_samples().max(0) as usize;
-    let stride = frame.channel_stride_in_bytes().max(0) as usize / std::mem::size_of::<f32>();
+    let channels = usize::from(frame.channels()).max(1);
+    let samples = frame.samples();
     let data = frame.data();
-    // NDI may pad each channel plane; compact them so downstream sees `channels * samples`.
-    let pcm = if stride == samples || stride == 0 {
-        data.get(..channels * samples)
-            .map(<[f32]>::to_vec)
-            .unwrap_or_else(|| data.to_vec())
-    } else {
-        let mut pcm = Vec::with_capacity(channels * samples);
-        for channel in 0..channels {
-            let start = channel * stride;
-            match data.get(start..start + samples) {
-                Some(plane) => pcm.extend_from_slice(plane),
-                None => pcm.resize(pcm.len() + samples, 0.0),
+    let mut planar = vec![0.0f32; channels.saturating_mul(samples)];
+    match frame.sample_format() {
+        SampleFormat::F32 => {
+            for (index, bytes) in data
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .take(planar.len())
+                .enumerate()
+            {
+                planar[index] = f32::from_le_bytes(*bytes);
             }
         }
-        pcm
-    };
+        SampleFormat::I16 => {
+            for (index, bytes) in data
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .take(planar.len())
+                .enumerate()
+            {
+                planar[index] = f32::from(i16::from_le_bytes(*bytes)) / 32_768.0;
+            }
+        }
+    }
+    // `avconduit::AudioFrame` is interleaved; the mixer's audio store is planar.
+    if channels > 1 {
+        let mut deinterleaved = vec![0.0f32; planar.len()];
+        for sample in 0..samples {
+            for channel in 0..channels {
+                deinterleaved[channel * samples + sample] = planar[sample * channels + channel];
+            }
+        }
+        planar = deinterleaved;
+    }
     AudioPacket {
-        timestamp: frame.timestamp(),
-        sample_rate: frame.sample_rate(),
+        timestamp: pts_100ns(frame.pts()),
+        sample_rate: frame.rate().max(1) as i32,
         channels: channels as i32,
         samples_per_channel: samples as i32,
-        pcm_planar_f32: pcm,
+        pcm_planar_f32: planar,
+    }
+}
+
+pub struct NdiSender {
+    sender: Sender,
+    pub(crate) connections: Arc<AtomicU32>,
+    pack_ms: f32,
+    sdk_ms: f32,
+}
+
+impl NdiSender {
+    pub fn start(name: &str) -> Result<Self, String> {
+        // The default group is `public`, the same group the reference sender
+        // advertises when the caller names none.
+        let sender = Sender::create(name, Kinds::VIDEO | Kinds::AUDIO, SenderConfig::default())
+            .map_err(|error| error.to_string())?;
+        if let Err(error) = sender.set_metadata(&Metadata::new(name)) {
+            crate::diag::warn(&format!("eiviz ndi send {name:?}: metadata: {error}"));
+        }
+        Ok(Self {
+            sender,
+            connections: Arc::new(AtomicU32::new(0)),
+            pack_ms: 0.0,
+            sdk_ms: 0.0,
+        })
+    }
+
+    pub fn pump(&mut self) -> Result<bool, String> {
+        // The facade reports no session count, and gating on one used to hide
+        // the sender on macOS. Keep the output worker running; a send that
+        // returns `Backpressure` flips the liveness counter to zero.
+        Ok(true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_video_uyvy(
+        &mut self,
+        width: u32,
+        height: u32,
+        stride: u32,
+        pts: i64,
+        pixels: Arc<Vec<u8>>,
+        fps_num: u32,
+        fps_den: u32,
+    ) -> Result<(), String> {
+        if width == 0 || height == 0 || !width.is_multiple_of(2) {
+            return Err(format!("NDI/avconduit needs an even width, got {width}"));
+        }
+        let _ = (fps_num, fps_den);
+        let timed = crate::diag::profile_send();
+        let t0 = timed.then(std::time::Instant::now);
+        let packed = packed_uyvy(width, height, stride, pixels);
+        if let Some(t0) = t0 {
+            self.pack_ms = t0.elapsed().as_secs_f32() * 1000.0;
+        }
+        let data = into_frame_data(packed);
+        let mut frame = VideoFrame::new(PixelFormat::Uyvy8, width, height, data)
+            .map_err(|error| error.to_string())?;
+        if pts > 0 {
+            frame = frame.with_pts(Duration::from_nanos(pts as u64 * 100));
+        }
+        let t1 = timed.then(std::time::Instant::now);
+        match self.sender.send_video(frame) {
+            Ok(()) => self.connections.store(1, Ordering::Relaxed),
+            Err(ConduitError::Backpressure) => self.connections.store(0, Ordering::Relaxed),
+            Err(error) => return Err(error.to_string()),
+        }
+        if let Some(t1) = t1 {
+            self.sdk_ms = t1.elapsed().as_secs_f32() * 1000.0;
+        }
+        Ok(())
+    }
+
+    pub fn last_send_ms(&self) -> (f32, f32) {
+        (self.pack_ms, self.sdk_ms)
+    }
+
+    pub fn send_audio(&mut self, audio: &AudioPacket) -> Result<(), String> {
+        if audio.samples_per_channel <= 0 || audio.pcm_planar_f32.is_empty() {
+            return Ok(());
+        }
+        let channels = audio.channels.max(1) as usize;
+        let samples = audio.samples_per_channel.max(1) as usize;
+        let mut data = Vec::with_capacity(channels.saturating_mul(samples).saturating_mul(4));
+        for sample in 0..samples {
+            for channel in 0..channels {
+                let value = audio
+                    .pcm_planar_f32
+                    .get(channel * samples + sample)
+                    .copied()
+                    .unwrap_or(0.0);
+                data.extend_from_slice(&value.to_le_bytes());
+            }
+        }
+        let mut frame = AudioFrame::new(
+            audio.sample_rate.max(1) as u32,
+            channels as u16,
+            SampleFormat::F32,
+            data.into(),
+        )
+        .map_err(|error| error.to_string())?;
+        if audio.timestamp > 0 {
+            frame = frame.with_pts(Duration::from_nanos(audio.timestamp as u64 * 100));
+        }
+        // The source used to send FLTP floats; the lossless payload keeps that
+        // contract instead of quantising to the block-scaled 16-bit one.
+        match self.sender.send_lossless_audio(frame) {
+            Ok(()) | Err(ConduitError::Backpressure) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+}
+
+/// avconduit frames own an `Arc<[u8]>`. Borrowing the output buffer would need
+/// a copy anyway unless this frame holds the only reference, so take it when
+/// possible and copy once when the output hub still shares it.
+fn into_frame_data(packed: Arc<Vec<u8>>) -> Arc<[u8]> {
+    match Arc::try_unwrap(packed) {
+        Ok(vec) => vec.into(),
+        Err(shared) => Arc::from(shared.as_slice()),
     }
 }
 
@@ -764,7 +793,7 @@ fn pack_uyvy(width: u32, height: u32, stride: u32, pixels: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{pack_uyvy, packed_uyvy};
+    use super::*;
     use std::sync::Arc;
 
     #[test]
@@ -810,38 +839,113 @@ mod tests {
     }
 
     #[test]
-    fn source_from_query_keeps_name_and_url() {
-        let named = super::source_from_query("CAM 1");
-        assert_eq!(named.name, "CAM 1");
-        let with_ip = super::source_from_query("DESKTOP (CAM)@192.168.0.10:5960");
-        assert_eq!(with_ip.name, "DESKTOP (CAM)");
-        match with_ip.address {
-            grafton_ndi::SourceAddress::Ip(ip) => assert!(ip.starts_with("192.168.0.10")),
-            other => panic!("{other:?}"),
-        }
+    fn rgba_frames_are_staged_as_tight_bgra() {
+        let frame = VideoFrame::new(
+            PixelFormat::Rgba8,
+            2,
+            2,
+            Arc::from([
+                10u8, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
+            ]),
+        )
+        .expect("frame");
+        let mut staging = Vec::new();
+        let bgra = super::rgba_to_bgra(&frame, &mut staging).expect("RGBA8");
+        assert_eq!(
+            bgra,
+            &[
+                30, 20, 10, 40, 70, 60, 50, 80, 110, 100, 90, 120, 150, 140, 130, 160
+            ]
+        );
     }
 
     #[test]
-    fn send_audio_does_not_block_on_sample_clock() {
-        use std::time::{Duration, Instant};
+    fn quality_policy_follows_the_tally_roles() {
+        assert!(!QualityPolicy::Program.want_full(false, true));
+        assert!(QualityPolicy::Program.want_full(true, false));
+        assert!(QualityPolicy::ProgramPreview.want_full(false, true));
+        assert!(QualityPolicy::ProgramPreview.want_full(true, false));
+        assert!(!QualityPolicy::ProgramPreview.want_full(false, false));
+        assert!(QualityPolicy::AlwaysFull.want_full(false, false));
+        assert!(!QualityPolicy::AlwaysReduced.want_full(true, true));
+    }
 
-        let name = format!("eiviz-ndi-audio-clock-{}", std::process::id());
-        let mut sender = super::NdiSender::start(&name).expect("ndi sender");
-        let samples = 48_000i32;
-        let packet = crate::upload::AudioPacket {
+    #[test]
+    fn audio_arrives_as_planar_f32() {
+        let mut interleaved = Vec::new();
+        for (left, right) in [(0.25f32, -0.25f32), (0.5, -0.5)] {
+            interleaved.extend_from_slice(&left.to_le_bytes());
+            interleaved.extend_from_slice(&right.to_le_bytes());
+        }
+        let frame = AudioFrame::new(
+            48_000,
+            2,
+            SampleFormat::F32,
+            Arc::from(interleaved.as_slice()),
+        )
+        .expect("audio");
+        let packet = super::to_audio(&frame);
+        assert_eq!(packet.channels, 2);
+        assert_eq!(packet.samples_per_channel, 2);
+        assert_eq!(packet.pcm_planar_f32, vec![0.25, 0.5, -0.25, -0.5]);
+    }
+
+    #[test]
+    fn a_sent_uyvy_picture_and_audio_reach_a_local_receiver() {
+        let name = format!("eiviz-ndi-send-{}", std::process::id());
+        let mut sender = super::NdiSender::start(&name).expect("sender");
+        let port = sender.sender.port().expect("relay listens on a port");
+        let receiver = Receiver::open_at(
+            &format!("127.0.0.1:{port}"),
+            ReceiverConfig {
+                preferred_format: Some(PixelFormat::Rgba8),
+                ..ReceiverConfig::default()
+            },
+        )
+        .expect("local receiver");
+
+        let width = 4u32;
+        let height = 2u32;
+        let stride = width * 2;
+        let pixels: Arc<Vec<u8>> = Arc::new(vec![
+            128, 16, 128, 235, 128, 81, 128, 145, 128, 16, 128, 235, 128, 81, 128, 145,
+        ]);
+        let audio = AudioPacket {
             timestamp: 0,
             sample_rate: 48_000,
             channels: 2,
-            samples_per_channel: samples,
-            pcm_planar_f32: vec![0.0; samples as usize * 2],
+            samples_per_channel: 4,
+            pcm_planar_f32: vec![0.0, 0.1, 0.2, 0.3, 0.0, -0.1, -0.2, -0.3],
         };
-        let start = Instant::now();
-        sender.send_audio(&packet).expect("send 1");
-        sender.send_audio(&packet).expect("send 2");
-        let elapsed = start.elapsed();
-        assert!(
-            elapsed < Duration::from_millis(400),
-            "NDI send_audio must not clock to sample rate (took {elapsed:?})"
-        );
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut picture = None;
+        let mut heard_audio = false;
+        while Instant::now() < deadline && (picture.is_none() || !heard_audio) {
+            let _ = sender.send_video_uyvy(
+                width,
+                height,
+                stride,
+                0,
+                Arc::clone(&pixels),
+                60_000,
+                1_001,
+            );
+            let _ = sender.send_audio(&audio);
+            if let Some(frame) = receiver.recv_video(Duration::from_millis(20)) {
+                assert_eq!(frame.format(), PixelFormat::Rgba8);
+                assert_eq!((frame.width(), frame.height()), (width, height));
+                picture = Some(frame);
+            }
+            if receiver
+                .recv_audio_timeout(Duration::from_millis(1))
+                .is_some()
+            {
+                heard_audio = true;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(picture.is_some(), "the sender produced no picture");
+        assert!(heard_audio, "the sender produced no audio");
     }
 }

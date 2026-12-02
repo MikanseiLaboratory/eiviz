@@ -12,10 +12,10 @@ as copyright and permission notices are preserved.
 
 | Crate | License | Source |
 | --- | --- | --- |
+| avconduit | MIT OR Apache-2.0 | https://github.com/MikanseiLaboratory/avconduit |
 | bytemuck | MIT OR Apache-2.0 | https://crates.io/crates/bytemuck |
 | cpal | Apache-2.0 | https://crates.io/crates/cpal |
 | gpu-video | MIT | https://github.com/software-mansion/smelter |
-| grafton-ndi | Apache-2.0 | https://crates.io/crates/grafton-ndi |
 | image | MIT OR Apache-2.0 | https://crates.io/crates/image |
 | openmediatransport | MIT | https://github.com/MikanseiLaboratory/openmediatransport-rs |
 | pollster | Apache-2.0 OR MIT | https://crates.io/crates/pollster |
@@ -27,7 +27,7 @@ as copyright and permission notices are preserved.
 | windows | MIT OR Apache-2.0 | https://crates.io/crates/windows |
 
 Transitive crates pulled by the above (for example naga, png, parking_lot)
-are also MIT and/or Apache-2.0. Full versions are pinned in `crates/eiviz-mixer/Cargo.lock`.
+are also MIT and/or Apache-2.0. Full versions are pinned in `Cargo.lock`.
 
 Official Open Media Transport libraries that those git crates independently
 reimplement (`libomtnet`, `libomt`, `libvmx`) are MIT as well. They are not
@@ -51,13 +51,12 @@ repository's PolyForm Shield terms.
 
 ## NDI®
 
-eiviz talks to NDI through [grafton-ndi](https://crates.io/crates/grafton-ndi)
-(Apache-2.0) and the NDI SDK. The NDI SDK stays under Vizrt NDI AB terms;
-this repository does not relicense it.
+eiviz's NDI I/O is implemented by
+[avconduit](https://github.com/MikanseiLaboratory/avconduit) (MIT OR
+Apache-2.0), a pure-Rust library. The mixer links no NDI SDK or vendor runtime,
+and this repository does not relicense the protocol or the SDK.
 
-A binary release includes `Processing.NDI.Lib.x64.dll` next to the
-executable, as the NDI SDK distribution rules require. NDI® is a registered
-trademark of Vizrt NDI AB. See https://ndi.video/.
+NDI® is a registered trademark of Vizrt NDI AB. See https://ndi.video/.
 
 ## Binary releases
 

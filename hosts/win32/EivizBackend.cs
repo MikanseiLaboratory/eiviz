@@ -277,7 +277,7 @@ internal static class MutationJson
         public BandwidthSave BandwidthSave { get; set; }
         public bool KeepFullOnMultiview { get; set; }
         public OmtQuality OmtQuality { get; set; }
-        public NdiBandwidth NdiBandwidth { get; set; }
+        public NdiQualityPolicy NdiQualityPolicy { get; set; } = NdiQualityPolicy.ProgramPreview;
         public bool VideoLoop { get; set; } = true;
         public VideoPlayWhen VideoPlayWhen { get; set; }
         public VideoTriggerWhen VideoRestartWhen { get; set; }
@@ -320,7 +320,7 @@ internal static class MutationJson
             BandwidthSave = input.BandwidthSave,
             KeepFullOnMultiview = input.KeepFullOnMultiview,
             OmtQuality = input.OmtQuality,
-            NdiBandwidth = input.NdiBandwidth,
+            NdiQualityPolicy = input.NdiQualityPolicy,
             VideoLoop = input.VideoLoop,
             VideoPlayWhen = input.VideoPlayWhen,
             VideoRestartWhen = input.VideoRestartWhen,
@@ -1258,7 +1258,7 @@ internal sealed class RemoteVideoPresenter
         _connected.Remove(id);
         _boundKey.Remove(id);
         var code = resolved.Transport == OutputTransport.Ndi
-            ? MixerNative.ConnectNdi(id, resolved.Address, 1, 0)
+            ? MixerNative.ConnectNdi(id, resolved.Address, 1, (uint)NdiQualityPolicy.ProgramPreview)
             : MixerNative.ConnectOmt(id, resolved.Address, useGpu ? 1u : 0u, 1, 0, 0);
         if (code != 0)
         {

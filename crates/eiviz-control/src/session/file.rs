@@ -9,10 +9,11 @@ use prost::Message;
 use super::{
     AudioCaptureMode, AudioDeviceKind, AudioLinkMode, BandwidthSave, BezierHandles, DecodePath,
     Document, HeadphoneDto, InputDto, InputKind, InternalColorFormat, MixSource, MuBusDto,
-    MultiviewDto, MultiviewTemplate, MvLabelAnchor, MvLabelUnit, MvSlot, MvSlotKind, NdiBandwidth,
-    OmtQuality, OutputDto, OutputSourceKind, OutputTransport, OverlaySlot, RgbColor, SceneDto,
-    SceneLayer, SceneLayerGeom, SceneLayoutPreset, SessionSettings, StreamEncoderDto,
-    SwitcherSceneFilter, TransitionPreset, UnitDto, VideoPlayWhen, VideoTriggerWhen,
+    MultiviewDto, MultiviewTemplate, MvLabelAnchor, MvLabelUnit, MvSlot, MvSlotKind,
+    NdiQualityPolicy, OmtQuality, OutputDto, OutputSourceKind, OutputTransport, OverlaySlot,
+    RgbColor, SceneDto, SceneLayer, SceneLayerGeom, SceneLayoutPreset, SessionSettings,
+    StreamEncoderDto, SwitcherSceneFilter, TransitionPreset, UnitDto, VideoPlayWhen,
+    VideoTriggerWhen,
 };
 
 mod pb {
@@ -567,7 +568,7 @@ fn input_to_pb(input: &InputDto) -> pb::Input {
         keep_full_on_multiview: input.keep_full_on_multiview,
         omt_quality: omt_quality_to_pb(input.omt_quality).into(),
         omt_decode_exact: input.omt_decode_exact,
-        ndi_bandwidth: ndi_bandwidth_to_pb(input.ndi_bandwidth).into(),
+        ndi_quality_policy: ndi_quality_policy_to_pb(input.ndi_quality_policy).into(),
         video_loop: input.video_loop,
         video_play_when: play_when_to_pb(input.video_play_when).into(),
         video_restart_when: trigger_when_to_pb(input.video_restart_when).into(),
@@ -616,7 +617,7 @@ fn input_from_pb(input: pb::Input) -> Result<InputDto, String> {
         keep_full_on_multiview: input.keep_full_on_multiview,
         omt_quality: omt_quality_from_pb(input.omt_quality)?,
         omt_decode_exact: input.omt_decode_exact,
-        ndi_bandwidth: ndi_bandwidth_from_pb(input.ndi_bandwidth)?,
+        ndi_quality_policy: ndi_quality_policy_from_pb(input.ndi_quality_policy)?,
         video_loop: input.video_loop,
         video_play_when: play_when_from_pb(input.video_play_when)?,
         video_restart_when: trigger_when_from_pb(input.video_restart_when)?,
@@ -1358,12 +1359,17 @@ proto_enum!(
     { Default => Default, Low => Low, Medium => Medium, High => High }
 );
 proto_enum!(
-    ndi_bandwidth_to_pb,
-    ndi_bandwidth_from_pb,
-    NdiBandwidth,
-    pb::NdiBandwidth,
-    "ndi bandwidth",
-    { Highest => Highest, Lowest => Lowest }
+    ndi_quality_policy_to_pb,
+    ndi_quality_policy_from_pb,
+    NdiQualityPolicy,
+    pb::NdiQualityPolicy,
+    "ndi quality policy",
+    {
+        Program => Program,
+        ProgramPreview => ProgramPreview,
+        AlwaysFull => AlwaysFull,
+        AlwaysReduced => AlwaysReduced
+    }
 );
 proto_enum!(
     play_when_to_pb,
@@ -2042,6 +2048,24 @@ mod tests {
         original.inputs[0].omt_decode_exact = true;
         let decoded = decode_file(&encode_file(&original).unwrap()).unwrap();
         assert!(decoded.inputs[0].omt_decode_exact);
+    }
+
+    #[test]
+    fn protobuf_roundtrip_keeps_ndi_quality_policy() {
+        let mut original = parse(sample_json()).unwrap();
+        original.inputs[0].ndi_quality_policy = NdiQualityPolicy::AlwaysReduced;
+        let decoded = decode_file(&encode_file(&original).unwrap()).unwrap();
+        assert_eq!(
+            decoded.inputs[0].ndi_quality_policy,
+            NdiQualityPolicy::AlwaysReduced
+        );
+        // The zero wire value is the documented default, not "unspecified".
+        original.inputs[0].ndi_quality_policy = NdiQualityPolicy::ProgramPreview;
+        let decoded = decode_file(&encode_file(&original).unwrap()).unwrap();
+        assert_eq!(
+            decoded.inputs[0].ndi_quality_policy,
+            NdiQualityPolicy::ProgramPreview
+        );
     }
 
     #[test]

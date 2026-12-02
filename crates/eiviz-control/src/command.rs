@@ -655,7 +655,7 @@ mod tests {
                 "kind": "ndi",
                 "bandwidthSave": "notOnPreviewOrProgram",
                 "omtQuality": "high",
-                "ndiBandwidth": "lowest",
+                "ndiQualityPolicy": "alwaysReduced",
                 "videoPlayWhen": "onActive",
                 "videoRestartWhen": "onPreview",
                 "videoPauseWhen": "onDeactivated",
@@ -672,7 +672,10 @@ mod tests {
             crate::session::BandwidthSave::NotOnPreviewOrProgram
         );
         assert_eq!(input.omt_quality, crate::session::OmtQuality::High);
-        assert_eq!(input.ndi_bandwidth, crate::session::NdiBandwidth::Lowest);
+        assert_eq!(
+            input.ndi_quality_policy,
+            crate::session::NdiQualityPolicy::AlwaysReduced
+        );
         assert_eq!(
             input.video_play_when,
             crate::session::VideoPlayWhen::OnActive

@@ -326,6 +326,13 @@ pub const SAVE_NOT_ON_PREVIEW_OR_PROGRAM: u32 = 2;
 pub const SAVE_ALWAYS_FULL: u32 = 3;
 pub const SAVE_FLAG_MULTIVIEW: u32 = 1;
 
+// NDI receive-quality policy. Zero is the default so a host that has not learned
+// the field keeps the documented `ProgramPreview` behaviour.
+pub const NDI_QUALITY_PROGRAM_PREVIEW: u32 = 0;
+pub const NDI_QUALITY_PROGRAM: u32 = 1;
+pub const NDI_QUALITY_ALWAYS_FULL: u32 = 2;
+pub const NDI_QUALITY_ALWAYS_REDUCED: u32 = 3;
+
 pub const MV_SLOT_MAX: usize = 16;
 pub const MU_BUS_PREVIEW: u64 = 0x1000_0000_0000_0000;
 pub const MU_ID_MASK: u64 = 0x0FFF_FFFF_FFFF_FFFF;

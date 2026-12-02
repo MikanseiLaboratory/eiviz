@@ -1216,7 +1216,7 @@ struct AddInputView: View {
     @State private var buffer: UInt32 = 1
     @State private var mediaBuffer: UInt32 = 3
     @State private var quality: UInt32 = 0
-    @State private var ndiLow = false
+    @State private var ndiQualityPolicy: NdiQualityPolicy = .programPreview
     @State private var videoLoop = true
     @State private var videoPlayWhen: VideoPlayWhen = .never
     @State private var videoRestartWhen: VideoTriggerWhen = .never
@@ -1425,9 +1425,13 @@ struct AddInputView: View {
             Button("Refresh discovery") { refreshNdi() }
             List(ndiList, id: \.self, selection: $ndiAddress) { Text($0) }
                 .frame(height: 120)
-            Toggle("Lowest bandwidth", isOn: $ndiLow)
+            Picker("Receive quality", selection: $ndiQualityPolicy) {
+                ForEach(NdiQualityPolicy.allCases, id: \.self) { policy in
+                    Text(policy.label).tag(policy)
+                }
+            }
             frameBufferPicker($buffer)
-            Text("NDI is received on the CPU and uploaded for compose.")
+            Text("NDI is received on the CPU and uploaded for compose. Quality follows the input's PGM/PVW state; the stream switches on the open session.")
                 .foregroundStyle(EivizTheme.dim)
         case "UVC":
             if AVCaptureDevice.authorizationStatus(for: .video) != .authorized {
@@ -1788,7 +1792,7 @@ struct AddInputView: View {
         decodePath = editing.decodePath
         buffer = editing.frameBufferFrames
         mediaBuffer = max(1, min(8, editing.frameBufferFrames == 0 ? 3 : editing.frameBufferFrames))
-        ndiLow = editing.ndiBandwidth == .lowest
+        ndiQualityPolicy = editing.ndiQualityPolicy
         quality = editing.omtQuality.rawUInt
         videoLoop = editing.videoLoop
         videoPlayWhen = editing.videoPlayWhen
@@ -1906,7 +1910,7 @@ struct AddInputView: View {
             guard !ndiAddress.isEmpty else { return false }
             input.kind = .ndi
             input.pathOrAddress = ndiAddress
-            input.ndiBandwidth = ndiLow ? .lowest : .highest
+            input.ndiQualityPolicy = ndiQualityPolicy
             input.frameBufferFrames = buffer
             input.useGpu = false
             input.omtDecodeExact = false

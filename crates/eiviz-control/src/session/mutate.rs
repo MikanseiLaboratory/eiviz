@@ -170,7 +170,7 @@ pub fn apply(document: &mut Document, mutation: SessionMutation) -> ControlResul
                 keep_full_on_multiview: false,
                 omt_quality: crate::session::OmtQuality::Default,
                 omt_decode_exact: false,
-                ndi_bandwidth: crate::session::NdiBandwidth::Highest,
+                ndi_quality_policy: crate::session::NdiQualityPolicy::ProgramPreview,
                 video_loop,
                 video_play_when: crate::session::VideoPlayWhen::Never,
                 video_restart_when: crate::session::VideoTriggerWhen::Never,

@@ -170,6 +170,64 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "avconduit"
+version = "0.1.0"
+source = "git+https://github.com/MikanseiLaboratory/avconduit?rev=f1b6e3b00b5ebe8104985f840852b77847acecac#f1b6e3b00b5ebe8104985f840852b77847acecac"
+dependencies = [
+ "avconduit-core",
+ "avconduit-endpoint",
+ "avconduit-relay",
+ "log",
+]
+
+[[package]]
+name = "avconduit-core"
+version = "0.1.0"
+source = "git+https://github.com/MikanseiLaboratory/avconduit?rev=f1b6e3b00b5ebe8104985f840852b77847acecac#f1b6e3b00b5ebe8104985f840852b77847acecac"
+
+[[package]]
+name = "avconduit-endpoint"
+version = "0.1.0"
+source = "git+https://github.com/MikanseiLaboratory/avconduit?rev=f1b6e3b00b5ebe8104985f840852b77847acecac#f1b6e3b00b5ebe8104985f840852b77847acecac"
+dependencies = [
+ "avconduit-core",
+ "avconduit-net",
+ "avconduit-ptp",
+ "log",
+]
+
+[[package]]
+name = "avconduit-net"
+version = "0.1.0"
+source = "git+https://github.com/MikanseiLaboratory/avconduit?rev=f1b6e3b00b5ebe8104985f840852b77847acecac#f1b6e3b00b5ebe8104985f840852b77847acecac"
+dependencies = [
+ "avconduit-core",
+ "log",
+ "mdns-sd 0.22.0",
+ "socket2",
+]
+
+[[package]]
+name = "avconduit-ptp"
+version = "0.1.0"
+source = "git+https://github.com/MikanseiLaboratory/avconduit?rev=f1b6e3b00b5ebe8104985f840852b77847acecac#f1b6e3b00b5ebe8104985f840852b77847acecac"
+dependencies = [
+ "avconduit-core",
+]
+
+[[package]]
+name = "avconduit-relay"
+version = "0.1.0"
+source = "git+https://github.com/MikanseiLaboratory/avconduit?rev=f1b6e3b00b5ebe8104985f840852b77847acecac#f1b6e3b00b5ebe8104985f840852b77847acecac"
+dependencies = [
+ "avconduit-core",
+ "avconduit-net",
+ "if-addrs",
+ "log",
+ "shq",
+]
+
+[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -746,6 +804,7 @@ version = "0.5.0"
 dependencies = [
  "arc-swap",
  "ash",
+ "avconduit",
  "base64",
  "bytemuck",
  "cc",
@@ -760,7 +819,6 @@ dependencies = [
  "eiviz_pro_test_plugin",
  "fontdue",
  "gpu-video",
- "grafton-ndi",
  "image",
  "libloading 0.9.1",
  "naga",
@@ -1037,18 +1095,6 @@ dependencies = [
  "tracing",
  "vk-mem",
  "wgpu",
-]
-
-[[package]]
-name = "grafton-ndi"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7229c2509664e4cce94400392dfeb8c80c99fbe141f120fd725d1a52cfc9a9e7"
-dependencies = [
- "bindgen",
- "num_enum",
- "once_cell",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1405,6 +1451,21 @@ name = "mdns-sd"
 version = "0.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86dbb9f00c8c367f75ed3a775d3eb31d0375a72f58275ef64a1bc53c255a2ce2"
+dependencies = [
+ "fastrand",
+ "flume",
+ "if-addrs",
+ "log",
+ "mio",
+ "socket-pktinfo",
+ "socket2",
+]
+
+[[package]]
+name = "mdns-sd"
+version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9aaf7ecb589a3bb5e9642c3e5f79e1e54a8ea8c1c48bc9975c39d77fa640764c"
 dependencies = [
  "fastrand",
  "flume",
@@ -1939,7 +2000,7 @@ dependencies = [
  "bytes",
  "if-addrs",
  "libc",
- "mdns-sd",
+ "mdns-sd 0.20.3",
  "roxmltree",
  "socket2",
  "thiserror 2.0.21",
@@ -2607,6 +2668,15 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "shq"
+version = "0.1.0"
+source = "git+https://github.com/MikanseiLaboratory/shq-rs?rev=d3b237b8c460b4e5c3a098b226936120570ec566#d3b237b8c460b4e5c3a098b226936120570ec566"
+dependencies = [
+ "rayon",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "signal-hook-registry"

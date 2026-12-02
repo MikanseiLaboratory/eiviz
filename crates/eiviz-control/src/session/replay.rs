@@ -1452,7 +1452,7 @@ fn replay_input(id: u64, name: String) -> InputDto {
         keep_full_on_multiview: false,
         omt_quality: Default::default(),
         omt_decode_exact: false,
-        ndi_bandwidth: Default::default(),
+        ndi_quality_policy: Default::default(),
         video_loop: false,
         video_play_when: Default::default(),
         video_restart_when: Default::default(),

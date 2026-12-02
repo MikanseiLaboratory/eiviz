@@ -64,6 +64,21 @@ pub fn bgra_to_rgba_rows(
     scalar::bgra_to_rgba_rows(src, src_stride, dst, dst_stride, width, height);
 }
 
+/// Repack RGBA rows as BGRA (red/blue swapped) into a possibly tighter stride.
+///
+/// The byte swap is its own inverse, so this is the same kernel as
+/// [`bgra_to_rgba_rows`]; only the name says which end is the source.
+pub fn rgba_to_bgra_rows(
+    src: &[u8],
+    src_stride: usize,
+    dst: &mut [u8],
+    dst_stride: usize,
+    width: u32,
+    height: u32,
+) {
+    bgra_to_rgba_rows(src, src_stride, dst, dst_stride, width, height);
+}
+
 pub fn or_opaque_bgra(pixels: &mut [u8]) {
     #[cfg(target_arch = "x86_64")]
     {

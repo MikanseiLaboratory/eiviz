@@ -494,13 +494,13 @@ internal static class MixerApply
             "OMT bandwidth save");
     });
 
-    public static bool ConnectNdi(ulong sourceId, string address, uint frameBufferFrames, NdiBandwidth bandwidth) =>
+    public static bool ConnectNdi(ulong sourceId, string address, uint frameBufferFrames, NdiQualityPolicy policy) =>
         Try(() => MixerNative.ThrowIfFailed(
             MixerNative.ConnectNdi(
                 sourceId,
                 address,
                 Math.Clamp(frameBufferFrames, 1u, 8u),
-                bandwidth == NdiBandwidth.Lowest ? 1u : 0u),
+                (uint)policy),
             "NDI connect"));
 
     public static bool LiveSave(ulong sourceId, BandwidthSave saveMode, bool keepFullOnMultiview, OmtQuality? omtQuality = null) =>

@@ -386,7 +386,7 @@ impl MixerPort for ProcessMixer {
                 address.as_ptr(),
                 u32::from(spec.use_gpu),
                 spec.frame_buffer_frames,
-                spec.quality_or_bandwidth,
+                spec.quality_or_policy,
                 u32::from(spec.omt_decode_exact),
             )
         })?;
@@ -409,7 +409,7 @@ impl MixerPort for ProcessMixer {
                 spec.id,
                 address.as_ptr(),
                 spec.frame_buffer_frames,
-                spec.quality_or_bandwidth,
+                spec.ndi_quality_policy,
             )
         })
     }

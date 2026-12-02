@@ -486,10 +486,12 @@ session_string_enum! {
 
 session_string_enum! {
     #[derive(Default)]
-    pub enum NdiBandwidth {
+    pub enum NdiQualityPolicy {
+        Program,            // full only on PGM
         #[default]
-        Highest,
-        Lowest,
+        ProgramPreview,     // full on PGM or PVW (default)
+        AlwaysFull,
+        AlwaysReduced,
     }
 }
 
@@ -646,7 +648,7 @@ pub struct InputDto {
     #[serde(default)]
     pub omt_decode_exact: bool,
     #[serde(default)]
-    pub ndi_bandwidth: NdiBandwidth,
+    pub ndi_quality_policy: NdiQualityPolicy,
     #[serde(default = "default_true")]
     pub video_loop: bool,
     #[serde(default)]

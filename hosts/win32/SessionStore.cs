@@ -580,7 +580,7 @@ internal static class SessionStore
         public BandwidthSave BandwidthSave { get; set; } = BandwidthSave.NotOnPreviewOrProgram;
         public bool KeepFullOnMultiview { get; set; }
         public OmtQuality OmtQuality { get; set; } = OmtQuality.Default;
-        public NdiBandwidth NdiBandwidth { get; set; } = NdiBandwidth.Highest;
+        public NdiQualityPolicy NdiQualityPolicy { get; set; } = NdiQualityPolicy.ProgramPreview;
         public bool VideoLoop { get; set; } = true;
         public VideoPlayWhen VideoPlayWhen { get; set; } = VideoPlayWhen.Never;
         public VideoTriggerWhen VideoRestartWhen { get; set; } = VideoTriggerWhen.Never;
@@ -624,7 +624,7 @@ internal static class SessionStore
             BandwidthSave = input.BandwidthSave,
             KeepFullOnMultiview = input.KeepFullOnMultiview,
             OmtQuality = input.OmtQuality,
-            NdiBandwidth = input.NdiBandwidth,
+            NdiQualityPolicy = input.NdiQualityPolicy,
             VideoLoop = input.VideoLoop,
             VideoPlayWhen = input.VideoPlayWhen,
             VideoRestartWhen = input.VideoRestartWhen,
@@ -669,7 +669,7 @@ internal static class SessionStore
             BandwidthSave = BandwidthSave,
             KeepFullOnMultiview = KeepFullOnMultiview,
             OmtQuality = OmtQuality,
-            NdiBandwidth = NdiBandwidth,
+            NdiQualityPolicy = NdiQualityPolicy,
             VideoLoop = VideoLoop,
             VideoPlayWhen = VideoPlayWhen,
             VideoRestartWhen = VideoRestartWhen,

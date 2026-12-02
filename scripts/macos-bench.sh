@@ -16,13 +16,6 @@ if [ -z "${CARGO_HOME:-}" ] && [ -d "$ROOT/../.cargo" ]; then
   export CARGO_HOME="$ROOT/../.cargo"
   export PATH="$CARGO_HOME/bin:$PATH"
 fi
-# Only override NDI_SDK_DIR when the packaged SDK really is unpacked there: pointing
-# it at a path that does not exist stops grafton-ndi from searching /Library itself.
-if [ -z "${NDI_SDK_DIR:-}" ] && [ -d "/tmp/ndi_sdk/NDI_SDK_Component.pkg/Payload/NDI SDK for Apple" ]; then
-  export NDI_SDK_DIR="/tmp/ndi_sdk/NDI_SDK_Component.pkg/Payload/NDI SDK for Apple"
-fi
-LIBCLANG_PATH="${LIBCLANG_PATH:-$(cd "$(dirname "$(xcrun --find clang)")/../lib" && pwd)}"
-export LIBCLANG_PATH
 
 cargo build -p eiviz-headless --release --locked --bins >"$OUT/build.log" 2>&1
 "$ROOT/target/release/eiviz-headless" run --session "$SESSION" --bind 127.0.0.1:0 --renderer metal \
