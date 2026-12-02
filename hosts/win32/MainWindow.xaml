@@ -262,23 +262,27 @@
                     </StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" MinWidth="80"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="220" MinWidth="80"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="220" MinWidth="80"/>
+                            <ColumnDefinition x:Name="MeterColumn" Width="*" MinWidth="80"/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition x:Name="OverlayColumn" Width="220" MinWidth="80"/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition x:Name="StreamColumn" Width="220" MinWidth="80"/>
                         </Grid.ColumnDefinitions>
                         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                             <StackPanel x:Name="MeterPanel" Orientation="Horizontal" VerticalAlignment="Top"/>
                         </ScrollViewer>
-                        <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                        <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                       ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                                      DragStarted="AudioSplitter_DragStarted"
+                                      DragCompleted="AudioSplitter_DragCompleted"
                                       Background="{DynamicResource ButtonBorder}"/>
                         <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                             <StackPanel x:Name="OverlayTogglePanel" Orientation="Horizontal" HorizontalAlignment="Right"/>
                         </ScrollViewer>
-                        <GridSplitter Grid.Column="3" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                        <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                       ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                                      DragStarted="AudioSplitter_DragStarted"
+                                      DragCompleted="AudioSplitter_DragCompleted"
                                       Background="{DynamicResource ButtonBorder}"/>
                         <ScrollViewer Grid.Column="4" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                             <StackPanel x:Name="StreamTogglePanel" Orientation="Horizontal" HorizontalAlignment="Left"/>
