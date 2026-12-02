@@ -265,12 +265,13 @@ jobs:
           swift run -c release replay-core-checks
 
       - name: Verify macOS runtime linkage and architecture
+        # The transport is pure Rust now: the headless binary must not link the
+        # vendor runtime at all, and the rpath check keeps the dylibs next to it.
         run: |
           set -euo pipefail
-          otool -L target/release/eiviz-headless | grep -q "@rpath/libndi.dylib"
           otool -l target/release/eiviz-headless | grep -A2 LC_RPATH | grep -q "@executable_path"
-          if otool -L target/release/eiviz-headless | grep -E "/Library/NDI|/usr/local/lib/libndi"; then
-            echo "headless still references libndi by an absolute path" >&2
+          if otool -L target/release/eiviz-headless | grep -q "libndi"; then
+            echo "headless still links libndi after the transport migration" >&2
             exit 1
           fi
 
