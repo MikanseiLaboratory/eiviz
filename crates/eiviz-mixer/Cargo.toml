@@ -46,7 +46,7 @@ naga = { version = "30.0.1", default-features = false, features = ["wgsl-in"] }
 
 [target.'cfg(windows)'.dependencies]
 ash = "0.38"
-avconduit = { git = "https://github.com/MikanseiLaboratory/avconduit", rev = "f1b6e3b00b5ebe8104985f840852b77847acecac" }
+avconduit = { git = "https://github.com/MikanseiLaboratory/avconduit", rev = "8f69732f818afe01d12bbe3879054b8720be3296" }
 cpal = { version = "0.18.2", features = ["asio"] }
 rsac = { git = "https://github.com/Codeseys-Labs/rust-crossplat-audio-capture", rev = "eac70568d0cde68c64572a57f4f184889273c872", default-features = false, features = ["feat_windows"] }
 gpu-video = { git = "https://github.com/software-mansion/smelter", rev = "7c904324916adfbb90034b7fadc119390eb43fcb" }
@@ -55,7 +55,7 @@ windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_
 windows-core = "0.62.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-avconduit = { git = "https://github.com/MikanseiLaboratory/avconduit", rev = "f1b6e3b00b5ebe8104985f840852b77847acecac" }
+avconduit = { git = "https://github.com/MikanseiLaboratory/avconduit", rev = "8f69732f818afe01d12bbe3879054b8720be3296" }
 cpal = "0.18.2"
 dispatch2 = "0.3"
 objc2 = "0.6.4"
