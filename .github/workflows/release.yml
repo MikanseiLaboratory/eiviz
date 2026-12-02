@@ -192,9 +192,7 @@ jobs:
           if (-not (Test-Path "${{ github.workspace }}\publish\win-x64\eiviz_remote.dll")) {
             throw "Published output is missing eiviz_remote.dll"
           }
-          if (-not (Test-Path "${{ github.workspace }}\publish\win-x64\Processing.NDI.Lib.x64.dll")) {
-            throw "Published output is missing Processing.NDI.Lib.x64.dll"
-          }
+
           Copy-Item "${{ github.workspace }}\target\release\eiviz-headless.exe" "${{ github.workspace }}\publish\win-x64\"
           Copy-Item "${{ github.workspace }}\target\release\eivizctl.exe" "${{ github.workspace }}\publish\win-x64\"
           Copy-Item "${{ github.workspace }}\hosts\headless\eiviz-headless.example.env" "${{ github.workspace }}\publish\win-x64\"
@@ -323,12 +321,7 @@ jobs:
           cp hosts/headless/eiviz-headless.example.env "$STAGING/"
           file -b "$STAGING/eiviz-mac" | grep -q "arm64"
           file -b "$STAGING/eiviz-headless" | grep -q "arm64"
-          if [ -f "$BIN/libndi.dylib" ]; then
-            cp "$BIN/libndi.dylib" "$STAGING/"
-          fi
-          if [ -f "$BIN/libndi.6.dylib" ]; then
-            cp "$BIN/libndi.6.dylib" "$STAGING/"
-          fi
+
           chmod +x hosts/macos/relocate-dylib.sh hosts/macos/package-app.sh
           hosts/macos/relocate-dylib.sh "$STAGING/eiviz-mac" "$STAGING/libeiviz_mixer.dylib" "$STAGING/libeiviz_remote.dylib"
           hosts/macos/relocate-dylib.sh "$STAGING/eiviz-remote" "$STAGING/libeiviz_mixer.dylib" "$STAGING/libeiviz_remote.dylib"
@@ -454,12 +447,7 @@ jobs:
           cp hosts/headless/eiviz-headless.example.env "$STAGING/"
           file -b "$STAGING/eiviz-mac" | grep -q "x86_64"
           file -b "$STAGING/eiviz-headless" | grep -q "x86_64"
-          if [ -f "$BIN/libndi.dylib" ]; then
-            cp "$BIN/libndi.dylib" "$STAGING/"
-          fi
-          if [ -f "$BIN/libndi.6.dylib" ]; then
-            cp "$BIN/libndi.6.dylib" "$STAGING/"
-          fi
+
           chmod +x hosts/macos/relocate-dylib.sh hosts/macos/package-app.sh
           hosts/macos/relocate-dylib.sh "$STAGING/eiviz-mac" "$STAGING/libeiviz_mixer.dylib" "$STAGING/libeiviz_remote.dylib"
           hosts/macos/relocate-dylib.sh "$STAGING/eiviz-remote" "$STAGING/libeiviz_mixer.dylib" "$STAGING/libeiviz_remote.dylib"
