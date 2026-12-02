@@ -28,12 +28,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
-base64 = "0.22"
+base64 = "0.23"
 subtle = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "io-util"] }
-tokio-tungstenite = "0.26"
-prost = "0.13"
-prost-types = "0.13"
+tokio-tungstenite = "0.30"
+prost = "0.14"
+prost-types = "0.14"
 clap = { version = "4", features = ["derive", "env"] }
 tiny_http = "0.12"
 
@@ -53,7 +53,7 @@ opt-level = 1
 opt-level = 1
 
 # The codec / transport hot paths this workspace depends on are on crates.io:
-# - vmx 0.2.3            (MikanseiLaboratory/vmx-rs#45)
-# - openmediatransport 0.3.0 (MikanseiLaboratory/openmediatransport-rs#57)
+# - vmx 0.3.1            (MikanseiLaboratory/vmx-rs#46)
+# - openmediatransport 0.4.0 (MikanseiLaboratory/openmediatransport-rs#60)
 # Both keep resolving to one shared vmx instance through the mixer's normal
 # dependency (no [patch.crates-io] section is needed any more).

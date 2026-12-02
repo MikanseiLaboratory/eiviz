@@ -312,6 +312,18 @@ fn is_hex_sha256(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// Lowercase hex for a digest. `digest` 0.11's output array no longer
+/// implements `LowerHex`, so format the bytes directly.
+pub(crate) fn hex_digest(bytes: impl AsRef<[u8]>) -> String {
+    use std::fmt::Write as _;
+    let bytes = bytes.as_ref();
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
 fn hash_file(path: &Path) -> ControlResult<String> {
     let mut file = File::open(path).map_err(|error| ControlError::io(error.to_string()))?;
     let mut hasher = Sha256::new();
@@ -325,7 +337,7 @@ fn hash_file(path: &Path) -> ControlResult<String> {
         }
         hasher.update(&buf[..n]);
     }
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(hex_digest(hasher.finalize()))
 }
 
 fn unique_dest(root: &Path, id: &str, ext: &str) -> ControlResult<PathBuf> {
@@ -378,7 +390,7 @@ mod tests {
     fn commit_requires_hash_and_size() {
         let (store, root) = temp_store();
         let bytes = b"\x89PNG";
-        let sha = format!("{:x}", Sha256::digest(bytes));
+        let sha = hex_digest(Sha256::digest(bytes));
         let id = store
             .begin("logo.png", InputKind::Still, bytes.len() as u64, &sha)
             .unwrap();
