@@ -722,7 +722,7 @@ impl ControlSession {
             .file_name()
             .and_then(|name| name.to_str())
             .ok_or_else(|| ControlError::invalid("file name"))?;
-        let sha = format!("{:x}", Sha256::digest(&bytes));
+        let sha = crate::media::hex_digest(Sha256::digest(&bytes));
         let begin = self
             .roundtrip(Request {
                 request_id: uuid::Uuid::new_v4().to_string(),
