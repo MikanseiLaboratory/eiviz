@@ -106,9 +106,12 @@ extension RgbColor {
 /// Keeps every child alive (unlike LazyVGrid). Scene tiles are CPU thumbs now.
 struct WrapFlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// Minimum row width. Layouts that are squeezed into a narrow column can
+    /// lower this so their buttons wrap at the intended width.
+    var minWidth: CGFloat = 176
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        arrange(in: proposal.width ?? 176, subviews: subviews).0
+        arrange(in: proposal.width ?? minWidth, subviews: subviews).0
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -123,7 +126,7 @@ struct WrapFlowLayout: Layout {
     }
 
     private func arrange(in width: CGFloat, subviews: Subviews) -> (CGSize, [CGPoint]) {
-        let limit = max(176, width)
+        let limit = max(minWidth, width)
         var origins: [CGPoint] = []
         var x: CGFloat = 0
         var y: CGFloat = 0

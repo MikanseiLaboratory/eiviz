@@ -10,12 +10,20 @@ enum AudioMeter {
         return (left * scale, right * scale)
     }
 
-    static func height(_ linear: Float, maxHeight: CGFloat = 80) -> CGFloat {
-        if linear <= 1e-5 {
-            return 4
-        }
-        let db = 20 * log10(linear)
-        return 4 + CGFloat(max(0, min(1, (db + 60) / 60))) * maxHeight
+    /// Maps a linear peak to the meter's 0...1 scale, where 0 is -60 dBFS.
+    static func normalized(linear: Float) -> Float {
+        guard linear > 1e-5 else { return 0 }
+        return normalized(db: 20 * log10(linear))
+    }
+
+    static func normalized(db: Float) -> Float {
+        min(1, max(0, (db + 60) / 60))
+    }
+
+    /// Compact dB readout for the faders and accessibility values.
+    static func dbLabel(_ linear: Float) -> String {
+        guard linear > 1e-5 else { return "−∞ dB" }
+        return String(format: "%.1f dB", 20 * log10(linear))
     }
 
     static func slider(fromGain gain: Float) -> Double {
@@ -45,9 +53,9 @@ struct AudioInputSettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(input.listLabel(in: mixer.session, localFiles: !mixer.isRemote))
                     .font(.headline)
-                HStack(alignment: .bottom, spacing: 20) {
-                    meterColumn(title: L10n.t("audio.pre"), left: pre.0, right: pre.1)
-                    meterColumn(title: L10n.t("audio.post"), left: post.0, right: post.1)
+                HStack(alignment: .top, spacing: 20) {
+                    meterRow(title: L10n.t("audio.pre"), left: pre.0, right: pre.1)
+                    meterRow(title: L10n.t("audio.post"), left: post.0, right: post.1)
                     VStack(alignment: .leading, spacing: 8) {
                         Slider(
                             value: Binding(
@@ -109,7 +117,7 @@ struct AudioInputSettingsView: View {
                 }
             }
             .padding(16)
-            .frame(minWidth: 360, minHeight: 200)
+            .frame(minWidth: 420, minHeight: 200)
             .background(EivizTheme.panel)
             .foregroundStyle(EivizTheme.text)
         } else {
@@ -118,22 +126,15 @@ struct AudioInputSettingsView: View {
         }
     }
 
-    private func meterColumn(title: String, left: Float, right: Float) -> some View {
+    private func meterRow(title: String, left: Float, right: Float) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.system(size: 11, weight: .semibold))
-            HStack(alignment: .bottom, spacing: 3) {
-                Rectangle().fill(EivizTheme.status).frame(width: 10, height: AudioMeter.height(left))
-                Rectangle().fill(EivizTheme.status).frame(width: 10, height: AudioMeter.height(right))
-            }
-            .frame(height: 84, alignment: .bottom)
+            AudioLevelMeter(left: left, right: right, height: 120)
         }
     }
 
     private func gainLabel(_ gain: Float) -> String {
-        if gain <= 1e-5 {
-            return "−∞ dB"
-        }
-        return String(format: "%.0f dB", 20 * log10(gain))
+        AudioMeter.dbLabel(gain)
     }
 
 }
