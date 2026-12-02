@@ -435,6 +435,17 @@ impl LiveReceiver {
         }
     }
 
+    /// Pull the full NDI stream forward for a take that is about to change
+    /// program, so the receiver can switch before the first program frame.
+    fn boost_full(&self, duration: std::time::Duration) {
+        #[cfg(any(windows, target_os = "macos"))]
+        if let Self::Ndi(receiver) = self {
+            receiver.boost_full(duration);
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let _ = (self, duration);
+    }
+
     fn source_status(&self) -> (bool, bool, String) {
         match self {
             Self::Omt(receiver) => (
@@ -2547,21 +2558,63 @@ pub(crate) fn take_cut_to(unit: &mut LiveUnit, swap: bool, incoming: u64) {
     unit.frozen_preview = None;
 }
 
+/// How long a take keeps NDI inputs at full quality from the moment it is issued.
+const TAKE_FULL_BOOST: std::time::Duration = std::time::Duration::from_millis(3000);
+
+/// Ask the NDI receivers under `source` for the full stream now. A take calls
+/// this before it changes program, so the switch starts before the first
+/// program frame instead of after the PGM role reaches the receive thread.
+fn boost_take_quality(shared: &Shared, source: u64) {
+    let mut inputs = Vec::new();
+    collect_take_inputs(shared, source, &mut inputs, 0);
+    for id in inputs {
+        if let Some(receiver) = shared.receivers.get(&id) {
+            receiver.boost_full(TAKE_FULL_BOOST);
+        }
+    }
+}
+
+fn collect_take_inputs(shared: &Shared, source: u64, out: &mut Vec<u64>, depth: usize) {
+    if source == 0 || depth > 8 {
+        return;
+    }
+    if crate::abi::is_scene(source) {
+        if let Some(spec) = shared.scenes.get(&source) {
+            for layer in spec.layers.iter() {
+                collect_take_inputs(shared, layer.source_id, out, depth + 1);
+            }
+        }
+        return;
+    }
+    if crate::abi::is_multiview(source) || crate::abi::mixing_unit_from_source(source).is_some() {
+        return;
+    }
+    out.push(source);
+}
+
 /// GPU CUT. ControlService calls this; the C ABI entry goes through ControlService.
 pub(crate) fn unit_cut_inner(unit_id: u64, swap: u32, incoming_source: u64) -> i32 {
     with_mixer(|mixer| {
         let mut shared = mixer.shared.lock_or_recover();
+        let incoming = {
+            let Some(unit) = shared.units.get(&unit_id) else {
+                return ERR_INVALID_ARGUMENT;
+            };
+            if incoming_source == INCOMING_PREVIEW {
+                live_incoming(unit)
+            } else {
+                resolve_incoming(
+                    incoming_source,
+                    unit.state.preview_source,
+                    unit.state.program_source,
+                )
+            }
+        };
+        // Start the full-stream switch before the cut lands, not on the frame
+        // after PGM.
+        boost_take_quality(&shared, incoming);
         let Some(unit) = shared.units.get_mut(&unit_id) else {
             return ERR_INVALID_ARGUMENT;
-        };
-        let incoming = if incoming_source == INCOMING_PREVIEW {
-            live_incoming(unit)
-        } else {
-            resolve_incoming(
-                incoming_source,
-                unit.state.preview_source,
-                unit.state.program_source,
-            )
         };
         take_cut_to(unit, swap != 0, incoming);
         shared.compose_dirty = true;
@@ -2606,6 +2659,19 @@ pub(crate) fn unit_auto_inner(
     with_mixer(|mixer| {
         let mut shared = mixer.shared.lock_or_recover();
         let start_frame = shared.composed_frame;
+        let incoming = {
+            let Some(unit) = shared.units.get(&unit_id) else {
+                return ERR_INVALID_ARGUMENT;
+            };
+            resolve_incoming(
+                incoming_source,
+                unit.state.preview_source,
+                unit.state.program_source,
+            )
+        };
+        // Request the full stream when the transition is issued, so the
+        // switch can finish before the incoming reaches PGM.
+        boost_take_quality(&shared, incoming);
         let Some(unit) = shared.units.get_mut(&unit_id) else {
             return ERR_INVALID_ARGUMENT;
         };
@@ -2625,11 +2691,6 @@ pub(crate) fn unit_auto_inner(
         unit.state.softness = softness;
         unit.state.param = param;
         let keep = keep_preview != 0;
-        let incoming = resolve_incoming(
-            incoming_source,
-            unit.state.preview_source,
-            unit.state.program_source,
-        );
         let incoming_locked = keep || incoming_source != INCOMING_PREVIEW;
         if incoming_locked {
             unit.frozen_preview = Some(incoming);

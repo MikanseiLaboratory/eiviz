@@ -1,5 +1,5 @@
 use crate::guard::LockExt;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -182,10 +182,20 @@ fn pts_100ns(pts: Option<Duration>) -> i64 {
         .unwrap_or(0)
 }
 
+fn epoch_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
 pub struct NdiReceiver {
     stop: Arc<AtomicBool>,
     on_program: Arc<AtomicBool>,
     on_preview: Arc<AtomicBool>,
+    /// Epoch millis until which the next take keeps the full stream. Set when a
+    /// cut or transition is issued, before the first program frame is composed.
+    boost_until_ms: Arc<AtomicU64>,
     join: Option<JoinHandle<()>>,
 }
 
@@ -217,9 +227,11 @@ impl NdiReceiver {
         let stop = Arc::new(AtomicBool::new(false));
         let on_program = Arc::new(AtomicBool::new(false));
         let on_preview = Arc::new(AtomicBool::new(false));
+        let boost_until_ms = Arc::new(AtomicU64::new(0));
         let stop_thread = Arc::clone(&stop);
         let on_program_thread = Arc::clone(&on_program);
         let on_preview_thread = Arc::clone(&on_preview);
+        let boost_thread = Arc::clone(&boost_until_ms);
         let join = thread::Builder::new()
             .name(format!("eiviz-ndi-{source_id}"))
             .spawn(move || {
@@ -233,6 +245,7 @@ impl NdiReceiver {
                     stop_thread,
                     on_program_thread,
                     on_preview_thread,
+                    boost_thread,
                 );
             })
             .map_err(|error| error.to_string())?;
@@ -240,6 +253,7 @@ impl NdiReceiver {
             stop,
             on_program,
             on_preview,
+            boost_until_ms,
             join: Some(join),
         })
     }
@@ -250,6 +264,15 @@ impl NdiReceiver {
     pub fn apply_roles(&self, on_program: bool, on_preview: bool) {
         self.on_program.store(on_program, Ordering::Relaxed);
         self.on_preview.store(on_preview, Ordering::Relaxed);
+    }
+
+    /// Keep the full stream for `duration` from now. A cut or transition calls
+    /// this when it is issued so the switch starts before the first program
+    /// frame, instead of waiting for the PGM role to reach the receive thread.
+    pub fn boost_full(&self, duration: Duration) {
+        let now = epoch_ms();
+        let until = now.saturating_add(u64::try_from(duration.as_millis()).unwrap_or(u64::MAX));
+        self.boost_until_ms.fetch_max(until, Ordering::Relaxed);
     }
 }
 
@@ -273,6 +296,7 @@ fn receive_loop(
     stop: Arc<AtomicBool>,
     on_program: Arc<AtomicBool>,
     on_preview: Arc<AtomicBool>,
+    boost_until_ms: Arc<AtomicU64>,
 ) {
     {
         let mut store = uploads.lock_or_recover();
@@ -300,10 +324,12 @@ fn receive_loop(
     let mut last_error = String::new();
 
     while !stop.load(Ordering::Relaxed) && !crate::diag::is_fatal() {
-        let wanted = policy.want_full(
-            on_program.load(Ordering::Relaxed),
-            on_preview.load(Ordering::Relaxed),
-        );
+        let boosted = boost_until_ms.load(Ordering::Relaxed) > epoch_ms();
+        let wanted = boosted
+            || policy.want_full(
+                on_program.load(Ordering::Relaxed),
+                on_preview.load(Ordering::Relaxed),
+            );
         let target = if wanted {
             dropped_at = None;
             StreamQuality::Full
