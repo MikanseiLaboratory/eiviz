@@ -1,7 +1,7 @@
 use crate::live::LiveState;
 use crate::session::{
     AudioCaptureMode, AudioDeviceKind, AudioLinkMode, BandwidthSave, Document, InputDto, InputKind,
-    MixSource, MultiviewDto, MvSlotKind, NdiBandwidth, OmtQuality, OutputDto, OutputSourceKind,
+    MixSource, MultiviewDto, MvSlotKind, NdiQualityPolicy, OmtQuality, OutputDto, OutputSourceKind,
     OutputTransport, SceneDto, StreamEncoderDto, VideoPlayWhen,
 };
 use crate::{geometry::MultiviewPane, ids, port::*};
@@ -927,6 +927,16 @@ pub(crate) fn omt_quality_to_abi(quality: OmtQuality) -> u32 {
     }
 }
 
+pub(crate) fn ndi_quality_policy_to_abi(policy: NdiQualityPolicy) -> u32 {
+    // Kept in step with `eiviz_mixer::abi::NDI_QUALITY_*`.
+    match policy {
+        NdiQualityPolicy::ProgramPreview => 0,
+        NdiQualityPolicy::Program => 1,
+        NdiQualityPolicy::AlwaysFull => 2,
+        NdiQualityPolicy::AlwaysReduced => 3,
+    }
+}
+
 fn live_connect(input: &InputDto) -> LiveConnectApply {
     LiveConnectApply {
         id: input.id,
@@ -934,16 +944,8 @@ fn live_connect(input: &InputDto) -> LiveConnectApply {
         use_gpu: input.use_gpu,
         omt_decode_exact: input.kind == InputKind::OMT && input.omt_decode_exact,
         frame_buffer_frames: input.frame_buffer_frames,
-        quality_or_bandwidth: match input.kind {
-            InputKind::NDI => {
-                if input.ndi_bandwidth == NdiBandwidth::Lowest {
-                    1
-                } else {
-                    0
-                }
-            }
-            _ => omt_quality_to_abi(input.omt_quality),
-        },
+        quality_or_policy: omt_quality_to_abi(input.omt_quality),
+        ndi_quality_policy: ndi_quality_policy_to_abi(input.ndi_quality_policy),
         save_mode: match input.bandwidth_save {
             BandwidthSave::AlwaysLow => 0,
             BandwidthSave::NotOnProgram => 1,
@@ -1772,11 +1774,78 @@ mod tests {
                 ops.iter().any(|op| matches!(
                     op,
                     ReconcileOp::ConnectOmt(spec)
-                        if spec.id == 10 && spec.quality_or_bandwidth == expected
+                        if spec.id == 10 && spec.quality_or_policy == expected
                 )),
                 "omtQuality {label} should map to ABI {expected}"
             );
         }
+    }
+
+    #[test]
+    fn ndi_quality_policy_reaches_the_connect_op() {
+        assert_eq!(
+            ndi_quality_policy_to_abi(NdiQualityPolicy::ProgramPreview),
+            0
+        );
+        assert_eq!(ndi_quality_policy_to_abi(NdiQualityPolicy::Program), 1);
+        assert_eq!(ndi_quality_policy_to_abi(NdiQualityPolicy::AlwaysFull), 2);
+        assert_eq!(
+            ndi_quality_policy_to_abi(NdiQualityPolicy::AlwaysReduced),
+            3
+        );
+        for (label, expected) in [
+            ("programPreview", 0u32),
+            ("program", 1),
+            ("alwaysFull", 2),
+            ("alwaysReduced", 3),
+        ] {
+            let src = format!(
+                r#"{{
+                  "version": 2,
+                  "inputs": [{{
+                    "id": 10,
+                    "name": "Cam",
+                    "kind": "NDI",
+                    "pathOrAddress": "CAM 1",
+                    "ndiQualityPolicy": "{label}"
+                  }}],
+                  "scenes": [{{ "id": 1, "name": "Scene 1", "layers": [{{ "inputId": 10, "width": 1, "height": 1 }}] }}],
+                  "units": [{{ "id": 1, "name": "MU 1" }}]
+                }}"#
+            );
+            let doc = parse(src.as_bytes()).unwrap();
+            let ops = plan(None, &doc);
+            assert!(
+                ops.iter().any(|op| matches!(
+                    op,
+                    ReconcileOp::ConnectNdi(spec)
+                        if spec.id == 10 && spec.ndi_quality_policy == expected
+                )),
+                "ndiQualityPolicy {label} should map to ABI {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn ndi_quality_policy_defaults_to_program_preview() {
+        let src = br#"{
+          "version": 2,
+          "inputs": [{
+            "id": 10,
+            "name": "Cam",
+            "kind": "NDI",
+            "pathOrAddress": "CAM 1"
+          }],
+          "scenes": [{ "id": 1, "name": "Scene 1", "layers": [{ "inputId": 10, "width": 1, "height": 1 }] }],
+          "units": [{ "id": 1, "name": "MU 1" }]
+        }"#;
+        let doc = parse(src).unwrap();
+        let ops = plan(None, &doc);
+        assert!(ops.iter().any(|op| matches!(
+            op,
+            ReconcileOp::ConnectNdi(spec)
+                if spec.id == 10 && spec.ndi_quality_policy == 0
+        )));
     }
 
     #[test]

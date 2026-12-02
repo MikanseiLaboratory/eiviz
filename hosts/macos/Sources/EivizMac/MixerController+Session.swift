@@ -780,7 +780,7 @@ extension MixerController {
                             input.id,
                             cstr,
                             max(1, min(8, input.frameBufferFrames)),
-                            input.ndiBandwidth.rawUInt
+                            input.ndiQualityPolicy.rawUInt
                         ),
                         "NDI connect"
                     )
@@ -1967,7 +1967,7 @@ extension MixerController {
         guard canConnectRemoteVideo(resolved) else { return false }
         let code: Int32
         if resolved.transport == .ndi {
-            code = MixerFFI.withCString(resolved.address) { mixer_ndi_connect(id, $0, 1, 0) }
+            code = MixerFFI.withCString(resolved.address) { mixer_ndi_connect(id, $0, 1, NdiQualityPolicy.programPreview.rawUInt) }
         } else {
             code = MixerFFI.withCString(resolved.address) {
                 mixer_omt_connect(id, $0, AppPrefs.shared.remoteOmtUseGpu ? 1 : 0, 1, 0, 0)

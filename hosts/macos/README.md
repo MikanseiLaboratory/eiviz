@@ -10,11 +10,9 @@ supported or performance-tested target.
 
 - Xcode with Swift 6 (the package uses `swift-tools-version: 6.0`)
 - Rust 1.97 (`rustup toolchain install 1.97.0`)
-- NDI 6 SDK, either installed at `/Library/NDI SDK for Apple` or pointed at with
-  `NDI_SDK_DIR`
-- `LIBCLANG_PATH` for `grafton-ndi`'s bindgen step. `build.sh` discovers the
-  libclang that ships with Xcode, so an Xcode-only machine normally needs no
-  extra setup.
+
+NDI I/O goes through the pure-Rust `avconduit` crate, so the NDI SDK and
+`LIBCLANG_PATH` are no longer prerequisites.
 
 ## Build and run
 

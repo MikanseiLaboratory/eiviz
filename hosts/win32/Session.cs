@@ -64,10 +64,14 @@ public enum OmtQuality
     High = 100
 }
 
-public enum NdiBandwidth
+public enum NdiQualityPolicy
 {
-    Highest = 0,
-    Lowest = 1
+    /// Full only while the input is on PGM.
+    Program = 1,
+    /// Full on PGM or PVW. The default.
+    ProgramPreview = 0,
+    AlwaysFull = 2,
+    AlwaysReduced = 3
 }
 
 public enum OutputTransport
@@ -353,7 +357,7 @@ public sealed class InputEntry
     public BandwidthSave BandwidthSave { get; set; } = BandwidthSave.NotOnPreviewOrProgram;
     public bool KeepFullOnMultiview { get; set; }
     public OmtQuality OmtQuality { get; set; } = OmtQuality.Default;
-    public NdiBandwidth NdiBandwidth { get; set; } = NdiBandwidth.Highest;
+    public NdiQualityPolicy NdiQualityPolicy { get; set; } = NdiQualityPolicy.ProgramPreview;
     public bool VideoLoop { get; set; } = true;
     public VideoPlayWhen VideoPlayWhen { get; set; } = VideoPlayWhen.Never;
     public VideoTriggerWhen VideoRestartWhen { get; set; } = VideoTriggerWhen.Never;

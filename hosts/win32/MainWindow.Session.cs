@@ -294,7 +294,7 @@ public partial class MainWindow
                     && input.UseGpu == (dialog.Kind == InputKind.OMT && dialog.ResultUseGpu)
                     && input.OmtDecodeExact == (dialog.Kind == InputKind.OMT && dialog.ResultOmtDecodeExact)
                     && input.FrameBufferFrames == dialog.ResultFrameBufferFrames
-                    && (dialog.Kind != InputKind.NDI || input.NdiBandwidth == dialog.ResultNdiBandwidth))
+                    && (dialog.Kind != InputKind.NDI || input.NdiQualityPolicy == dialog.ResultNdiQualityPolicy))
                 || (dialog.Kind == InputKind.Mix
                     && input.MixSource == dialog.ResultMixSource
                     && input.MixTargetId == dialog.ResultMixTargetId
@@ -345,7 +345,7 @@ public partial class MainWindow
         input.KeepFullOnMultiview = dialog.Kind == InputKind.OMT
             && dialog.ResultKeepFullOnMultiview;
         input.OmtQuality = dialog.Kind == InputKind.OMT ? dialog.ResultOmtQuality : OmtQuality.Default;
-        input.NdiBandwidth = dialog.Kind == InputKind.NDI ? dialog.ResultNdiBandwidth : NdiBandwidth.Highest;
+        input.NdiQualityPolicy = dialog.Kind == InputKind.NDI ? dialog.ResultNdiQualityPolicy : NdiQualityPolicy.ProgramPreview;
         input.VideoLoop = dialog.Kind == InputKind.Video && dialog.ResultVideoLoop;
         input.DecodePath = dialog.Kind is InputKind.Video or InputKind.UVC
             ? dialog.ResultDecodePath
@@ -418,7 +418,7 @@ public partial class MainWindow
                     input.Id,
                     dialog.ResultPath!,
                     dialog.ResultFrameBufferFrames,
-                    input.NdiBandwidth);
+                    input.NdiQualityPolicy);
                 break;
             case InputKind.DeckLink:
                 if (string.IsNullOrWhiteSpace(dialog.ResultPath))

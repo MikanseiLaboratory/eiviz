@@ -106,8 +106,8 @@ message Input {
   bool scroll = 9;
   float tone_hz = 10;
   float tone_level_dbfs = 11;
-  reserved 12, 32;
-  reserved "bus_mask", "mix_audio_bus_id";
+  reserved 12, 20, 32;
+  reserved "bus_mask", "mix_audio_bus_id", "ndi_bandwidth";
   float gain = 13;
   bool mute = 14;
   bool use_gpu = 15;
@@ -115,7 +115,6 @@ message Input {
   BandwidthSave bandwidth_save = 17;
   bool keep_full_on_multiview = 18;
   OmtQuality omt_quality = 19;
-  NdiBandwidth ndi_bandwidth = 20;
   bool video_loop = 21;
   VideoPlayWhen video_play_when = 22;
   VideoTriggerWhen video_restart_when = 23;
@@ -138,6 +137,7 @@ message Input {
   string decklink_mode = 41;
   // Decode OMT video bit-identically to the CPU decoder (GPU path only).
   bool omt_decode_exact = 42;
+  NdiQualityPolicy ndi_quality_policy = 43;
 }
 
 message SceneLayer {
@@ -695,10 +695,12 @@ enum OmtQuality {
   OMT_QUALITY_HIGH = 4;
 }
 
-enum NdiBandwidth {
-  NDI_BANDWIDTH_UNSPECIFIED = 0;
-  NDI_BANDWIDTH_HIGHEST = 1;
-  NDI_BANDWIDTH_LOWEST = 2;
+enum NdiQualityPolicy {
+  NDI_QUALITY_POLICY_UNSPECIFIED = 0;
+  NDI_QUALITY_POLICY_PROGRAM = 1;
+  NDI_QUALITY_POLICY_PROGRAM_PREVIEW = 2;
+  NDI_QUALITY_POLICY_ALWAYS_FULL = 3;
+  NDI_QUALITY_POLICY_ALWAYS_REDUCED = 4;
 }
 
 enum VideoPlayWhen {

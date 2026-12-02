@@ -64,8 +64,8 @@ pub(crate) use session_string_enum;
 mod tests {
     use crate::session::{
         AudioDeviceKind, AudioLinkMode, BandwidthSave, InputKind, MixSource, MultiviewTemplate,
-        MvSlotKind, OutputSourceKind, OutputTransport, Renderer, SwitcherSceneFilter,
-        VideoPlayWhen,
+        MvSlotKind, NdiQualityPolicy, OutputSourceKind, OutputTransport, Renderer,
+        SwitcherSceneFilter, VideoPlayWhen,
     };
 
     fn assert_pair<T>(pascal: &str, camel: &str, expected: T)
@@ -115,6 +115,16 @@ mod tests {
             "NotOnPreviewOrProgram",
             "notOnPreviewOrProgram",
             BandwidthSave::NotOnPreviewOrProgram,
+        );
+        assert_pair(
+            "ProgramPreview",
+            "programPreview",
+            NdiQualityPolicy::ProgramPreview,
+        );
+        assert_pair(
+            "AlwaysReduced",
+            "alwaysReduced",
+            NdiQualityPolicy::AlwaysReduced,
         );
         assert_pair("MuPreview", "muPreview", MvSlotKind::MuPreview);
         assert_pair(

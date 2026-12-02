@@ -133,10 +133,29 @@ enum OmtQuality: String, Codable {
     }
 }
 
-enum NdiBandwidth: String, Codable {
-    case highest = "Highest"
-    case lowest = "Lowest"
-    var rawUInt: UInt32 { self == .lowest ? 1 : 0 }
+enum NdiQualityPolicy: String, Codable, CaseIterable {
+    case program = "Program"
+    case programPreview = "ProgramPreview"
+    case alwaysFull = "AlwaysFull"
+    case alwaysReduced = "AlwaysReduced"
+
+    var rawUInt: UInt32 {
+        switch self {
+        case .programPreview: return 0
+        case .program: return 1
+        case .alwaysFull: return 2
+        case .alwaysReduced: return 3
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .programPreview: return "Full on PGM or PVW"
+        case .program: return "Full on PGM only"
+        case .alwaysFull: return "Always full"
+        case .alwaysReduced: return "Always reduced"
+        }
+    }
 }
 
 enum OutputTransport: String, Codable, Hashable {
@@ -320,7 +339,7 @@ struct InputEntry: Identifiable, Codable, Hashable {
     var decodePath: InputDecodePath = .auto
     var keepFullOnMultiview: Bool = false
     var omtQuality: OmtQuality = .default
-    var ndiBandwidth: NdiBandwidth = .highest
+    var ndiQualityPolicy: NdiQualityPolicy = .programPreview
     var videoLoop: Bool = true
     var videoPlayWhen: VideoPlayWhen = .never
     var videoRestartWhen: VideoTriggerWhen = .never
@@ -361,7 +380,7 @@ struct InputEntry: Identifiable, Codable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, name, kind, pathOrAddress, colorR, colorG, colorB, scroll, toneHz, toneLevelDbfs
         case audioUnits, gain, mute, useGpu, omtDecodeExact, frameBufferFrames, bandwidthSave, decodePath
-        case keepFullOnMultiview, omtQuality, ndiBandwidth
+        case keepFullOnMultiview, omtQuality, ndiQualityPolicy
         case videoLoop, videoPlayWhen, videoRestartWhen, videoPauseWhen
         case guid, captureWidth, captureHeight, captureFpsNum, captureFpsDen, tags
         case mixSource, mixTargetId
@@ -390,7 +409,7 @@ struct InputEntry: Identifiable, Codable, Hashable {
         decodePath: InputDecodePath = .auto,
         keepFullOnMultiview: Bool = false,
         omtQuality: OmtQuality = .default,
-        ndiBandwidth: NdiBandwidth = .highest,
+        ndiQualityPolicy: NdiQualityPolicy = .programPreview,
         videoLoop: Bool = true,
         videoPlayWhen: VideoPlayWhen = .never,
         videoRestartWhen: VideoTriggerWhen = .never,
@@ -416,7 +435,7 @@ struct InputEntry: Identifiable, Codable, Hashable {
         self.decodePath = decodePath
         self.keepFullOnMultiview = keepFullOnMultiview
         self.omtQuality = omtQuality
-        self.ndiBandwidth = ndiBandwidth
+        self.ndiQualityPolicy = ndiQualityPolicy
         self.videoLoop = videoLoop
         self.videoPlayWhen = videoPlayWhen
         self.videoRestartWhen = videoRestartWhen
@@ -445,7 +464,7 @@ struct InputEntry: Identifiable, Codable, Hashable {
         decodePath = try container.decodeIfPresent(InputDecodePath.self, forKey: .decodePath) ?? .auto
         keepFullOnMultiview = try container.decodeIfPresent(Bool.self, forKey: .keepFullOnMultiview) ?? false
         omtQuality = try container.decodeIfPresent(OmtQuality.self, forKey: .omtQuality) ?? .default
-        ndiBandwidth = try container.decodeIfPresent(NdiBandwidth.self, forKey: .ndiBandwidth) ?? .highest
+        ndiQualityPolicy = try container.decodeIfPresent(NdiQualityPolicy.self, forKey: .ndiQualityPolicy) ?? .programPreview
         videoLoop = try container.decodeIfPresent(Bool.self, forKey: .videoLoop) ?? true
         videoPlayWhen = try container.decodeIfPresent(VideoPlayWhen.self, forKey: .videoPlayWhen) ?? .never
         videoRestartWhen = try container.decodeIfPresent(VideoTriggerWhen.self, forKey: .videoRestartWhen) ?? .never

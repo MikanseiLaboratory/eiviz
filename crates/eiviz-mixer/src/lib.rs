@@ -419,9 +419,9 @@ pub(crate) struct Telemetry {
 
 pub(crate) enum LiveReceiver {
     Omt(OmtReceiver),
-    /// Held so `Drop` joins the ingest thread. Bandwidth save needs Advanced SDK.
+    /// Holds the receive thread; its quality follows the input's PGM/PVW role.
     #[cfg(any(windows, target_os = "macos"))]
-    Ndi(#[allow(dead_code)] NdiReceiver),
+    Ndi(NdiReceiver),
     DeckLink(Box<dyn eiviz_pro_api::CaptureHandle>),
 }
 
@@ -429,9 +429,8 @@ impl LiveReceiver {
     fn apply_save(&self, full: bool, on_program: bool, on_preview: bool) {
         match self {
             Self::Omt(receiver) => receiver.apply_save(full, on_program, on_preview),
-            // NDI bandwidth save needs Advanced SDK; see NdiReceiver.
             #[cfg(any(windows, target_os = "macos"))]
-            Self::Ndi(_) => {}
+            Self::Ndi(receiver) => receiver.apply_roles(on_program, on_preview),
             Self::DeckLink(_) => {}
         }
     }
@@ -3886,10 +3885,10 @@ pub unsafe extern "C" fn mixer_ndi_connect(
     id: u64,
     address: *const c_char,
     frame_buffer_frames: u32,
-    low_bandwidth: u32,
+    quality_policy: u32,
 ) -> i32 {
     ffi_guard("mixer_ndi_connect", ERR_DEVICE, || unsafe {
-        mixer_ndi_connect_ffi(id, address, frame_buffer_frames, low_bandwidth)
+        mixer_ndi_connect_ffi(id, address, frame_buffer_frames, quality_policy)
     })
 }
 
@@ -3897,7 +3896,7 @@ unsafe fn mixer_ndi_connect_ffi(
     id: u64,
     address: *const c_char,
     frame_buffer_frames: u32,
-    low_bandwidth: u32,
+    quality_policy: u32,
 ) -> i32 {
     if address.is_null() {
         return ERR_INVALID_ARGUMENT;
@@ -3909,7 +3908,7 @@ unsafe fn mixer_ndi_connect_ffi(
     let depth = frame_buffer_frames.clamp(1, 8);
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        let _ = (id, address, depth, low_bandwidth);
+        let _ = (id, address, depth, quality_policy);
         return with_mixer(|mixer| {
             set_error(&mixer.telemetry, "NDI is not available");
             ERR_IO
@@ -3932,7 +3931,7 @@ unsafe fn mixer_ndi_connect_ffi(
         };
         drop(previous_recv);
         drop(previous_video);
-        return match NdiReceiver::start(id, address, uploads, Some(gpu), depth, low_bandwidth) {
+        return match NdiReceiver::start(id, address, uploads, Some(gpu), depth, quality_policy) {
             Ok(receiver) => insert_receiver(id, LiveReceiver::Ndi(receiver)),
             Err(error) => report_io(error),
         };

@@ -62,7 +62,7 @@ public partial class AddInputWindow : Window
     public BandwidthSave ResultSaveMode { get; private set; } = BandwidthSave.NotOnPreviewOrProgram;
     public bool ResultKeepFullOnMultiview { get; private set; }
     public OmtQuality ResultOmtQuality { get; private set; } = OmtQuality.Default;
-    public NdiBandwidth ResultNdiBandwidth { get; private set; } = NdiBandwidth.Highest;
+    public NdiQualityPolicy ResultNdiQualityPolicy { get; private set; } = NdiQualityPolicy.ProgramPreview;
     public bool ResultVideoLoop { get; private set; } = true;
     public InputDecodePath ResultDecodePath { get; private set; } = InputDecodePath.Auto;
     public VideoPlayWhen ResultVideoPlayWhen { get; private set; } = VideoPlayWhen.Never;
@@ -136,7 +136,7 @@ public partial class AddInputWindow : Window
         SelectTag(OmtQualityBox, ((int)input.OmtQuality).ToString());
         SelectTag(OmtBufferBox, Math.Clamp(input.FrameBufferFrames == 0 ? 1 : input.FrameBufferFrames, 1u, 8u).ToString());
         SelectTag(NdiBufferBox, Math.Clamp(input.FrameBufferFrames == 0 ? 1 : input.FrameBufferFrames, 1u, 8u).ToString());
-        SelectTag(NdiBandwidthBox, ((int)input.NdiBandwidth).ToString());
+        SelectTag(NdiQualityBox, ((int)input.NdiQualityPolicy).ToString());
         SelectTag(OmtSaveBox, ((int)input.BandwidthSave).ToString());
         OmtMvBox.IsChecked = input.KeepFullOnMultiview;
         if (input.Kind == InputKind.Mix)
@@ -584,7 +584,7 @@ public partial class AddInputWindow : Window
                 ResultName = ResultPath;
                 ResultUseGpu = false;
                 ResultFrameBufferFrames = ReadBuffer(NdiBufferBox, 1);
-                ResultNdiBandwidth = ReadNdiBandwidth(NdiBandwidthBox);
+                ResultNdiQualityPolicy = ReadNdiQualityPolicy(NdiQualityBox);
                 break;
             case InputKind.Mix:
                 if (MixTargetBox.SelectedItem is not MixTargetItem target)
@@ -736,11 +736,13 @@ public partial class AddInputWindow : Window
         return fallback;
     }
 
-    private static NdiBandwidth ReadNdiBandwidth(ComboBox box)
+    private static NdiQualityPolicy ReadNdiQualityPolicy(ComboBox box)
     {
         if (box.SelectedItem is ComboBoxItem item && item.Tag is string tag && uint.TryParse(tag, out var value))
-            return value == 1 ? NdiBandwidth.Lowest : NdiBandwidth.Highest;
-        return NdiBandwidth.Highest;
+            return Enum.IsDefined(typeof(NdiQualityPolicy), (int)value)
+                ? (NdiQualityPolicy)value
+                : NdiQualityPolicy.ProgramPreview;
+        return NdiQualityPolicy.ProgramPreview;
     }
 
     private static OmtQuality ReadOmtQuality(ComboBox box)

@@ -386,7 +386,8 @@ pub struct LiveConnectApply {
     /// Decode OMT video bit-identically to the CPU decoder (GPU path only).
     pub omt_decode_exact: bool,
     pub frame_buffer_frames: u32,
-    pub quality_or_bandwidth: u32,
+    pub quality_or_policy: u32,
+    pub ndi_quality_policy: u32,
     pub save_mode: u32,
     pub keep_full_on_multiview: bool,
     /// DeckLink display mode. Empty for OMT and NDI.
