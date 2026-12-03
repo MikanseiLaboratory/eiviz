@@ -21,6 +21,7 @@ This table maps the Windows screens and actions to macOS. **It does not mean tha
 | Main / Inputs / Scenes / Mixing Units | ContentView | Equivalent (checked on device) |
 | Add Input: Colours / Still / Video | AddInputView | Equivalent (checked on device) |
 | Add Input: OMT / NDI / UVC | AddInputView | Equivalent (checked on device) |
+| Add Input: Desktop | Hidden | Unsupported; Windows only |
 | Add Input: Audio | AddInputView | Equivalent; microphone permission is requested first |
 | Add Input: Mix | AddInputView | Equivalent |
 | Add Input: DeckLink | Hidden | Unsupported; hidden even with Pro, checked on device |

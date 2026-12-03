@@ -31,6 +31,7 @@ WindowsとmacOSに対応しています。Linux対応は実験的です。
 ## 各種機能
 
 - [UVC Capture](/ja/features/inputs/uvc/) — UVCデバイスからの映像入力
+- [デスクトップキャプチャ](/ja/features/inputs/desktop/) — Windowsのディスプレイまたはウィンドウ
 - [NDI/OMT Capture](/ja/features/inputs/ndi-omt/) — NDIおよびOMTからの映像入力
 - [動画、静止画](/ja/features/inputs/media/) — 動画ファイルと静止画の入力
 - [Colour](/ja/features/inputs/colour/) — カラー入力

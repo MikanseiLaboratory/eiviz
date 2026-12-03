@@ -10,6 +10,7 @@ mod compose;
 #[cfg(windows)]
 mod convert;
 mod delay;
+mod desktop;
 mod device;
 mod diag;
 #[cfg(windows)]
@@ -386,6 +387,8 @@ pub(crate) struct Shared {
     receivers: HashMap<u64, LiveReceiver>,
     #[cfg(any(windows, target_os = "macos"))]
     videos: HashMap<u64, VideoPump>,
+    #[cfg(windows)]
+    desktops: HashMap<u64, crate::desktop::win::DesktopPump>,
     outputs: HashMap<u64, LiveOutput>,
     generators: HashMap<u64, Generator>,
     tone_phase: HashMap<u64, f64>,
@@ -890,10 +893,23 @@ pub(crate) fn insert_video(id: u64, pump: VideoPump) -> i32 {
     }
 }
 
+#[cfg(windows)]
+pub(crate) fn insert_desktop(id: u64, pump: crate::desktop::win::DesktopPump) -> i32 {
+    match with_mixer(|mixer| mixer.shared.lock_or_recover().desktops.insert(id, pump)) {
+        Ok(replaced) => {
+            drop(replaced);
+            OK
+        }
+        Err(code) => code,
+    }
+}
+
 pub(crate) struct DetachedSource {
     receiver: Option<LiveReceiver>,
     #[cfg(any(windows, target_os = "macos"))]
     video: Option<VideoPump>,
+    #[cfg(windows)]
+    desktop: Option<crate::desktop::win::DesktopPump>,
     uploads: Arc<Mutex<UploadStore>>,
 }
 
@@ -902,6 +918,8 @@ pub(crate) fn detach_source(id: u64) -> Result<DetachedSource, i32> {
         let mut shared = mixer.shared.lock_or_recover();
         #[cfg(any(windows, target_os = "macos"))]
         let video = shared.videos.remove(&id);
+        #[cfg(windows)]
+        let desktop = shared.desktops.remove(&id);
         let receiver = shared.receivers.remove(&id);
         shared.generators.remove(&id);
         shared.tone_phase.remove(&id);
@@ -912,6 +930,8 @@ pub(crate) fn detach_source(id: u64) -> Result<DetachedSource, i32> {
             receiver,
             #[cfg(any(windows, target_os = "macos"))]
             video,
+            #[cfg(windows)]
+            desktop,
             uploads,
         }
     })
@@ -1161,6 +1181,8 @@ pub(crate) fn start_mixer(
         receivers: HashMap::new(),
         #[cfg(any(windows, target_os = "macos"))]
         videos: HashMap::new(),
+        #[cfg(windows)]
+        desktops: HashMap::new(),
         outputs: HashMap::new(),
         generators: HashMap::new(),
         tone_phase: HashMap::new(),
@@ -1433,7 +1455,7 @@ pub(crate) fn mixer_destroy_inner() {
         }
     };
     mixer.stop.store(true, Ordering::Relaxed);
-    let (audio, receivers, videos) = {
+    let (audio, receivers, videos, desktops) = {
         let mut shared = mixer.shared.lock_or_recover();
         let audio = shared.audio.clone();
         let receivers = std::mem::take(&mut shared.receivers);
@@ -1441,7 +1463,11 @@ pub(crate) fn mixer_destroy_inner() {
         let videos = std::mem::take(&mut shared.videos);
         #[cfg(not(any(windows, target_os = "macos")))]
         let videos = ();
-        (audio, receivers, videos)
+        #[cfg(windows)]
+        let desktops = std::mem::take(&mut shared.desktops);
+        #[cfg(not(windows))]
+        let desktops = ();
+        (audio, receivers, videos, desktops)
     };
     crate::diag::info("mixer_destroy audio");
     if let Some(mut sched) = mixer.audio_sched.take() {
@@ -1452,6 +1478,7 @@ pub(crate) fn mixer_destroy_inner() {
     crate::diag::info("mixer_destroy drop receivers");
     drop(receivers);
     drop(videos);
+    drop(desktops);
     let _ = mixer.cmds.send(GpuCmd::Shutdown);
     if let Some(join) = mixer.render.take() {
         if !crate::diag::join_timeout(join, Duration::from_secs(2), "render") {
@@ -3841,6 +3868,146 @@ unsafe fn mixer_video_copy_info_ffi(id: u64, out: *mut MixerVideoInfo) -> i32 {
         OK
     })
     .unwrap_or_else(|code| code)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mixer_desktop_enum_targets(out: *mut u8, cap: usize) -> i32 {
+    ffi_guard("mixer_desktop_enum_targets", -1, || unsafe {
+        mixer_desktop_enum_targets_ffi(out, cap)
+    })
+}
+
+unsafe fn mixer_desktop_enum_targets_ffi(out: *mut u8, cap: usize) -> i32 {
+    if out.is_null() {
+        return ERR_INVALID_ARGUMENT;
+    }
+    let json = crate::desktop::targets_json();
+    let bytes = json.as_bytes();
+    if bytes.len() > cap {
+        let _ = with_mixer(|mixer| {
+            set_error(
+                &mixer.telemetry,
+                format!("desktop target list needs {} bytes", bytes.len()),
+            )
+        });
+        return ERR_BUFFER_TOO_SMALL;
+    }
+    if !bytes.is_empty() {
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), out, bytes.len()) };
+    }
+    bytes.len() as i32
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mixer_desktop_start(
+    id: u64,
+    target: *const c_char,
+    cursor: u32,
+    fps_num: u32,
+    fps_den: u32,
+    frame_buffer_frames: u32,
+) -> i32 {
+    ffi_guard("mixer_desktop_start", ERR_DEVICE, || unsafe {
+        mixer_desktop_start_ffi(id, target, cursor, fps_num, fps_den, frame_buffer_frames)
+    })
+}
+
+unsafe fn mixer_desktop_start_ffi(
+    id: u64,
+    target: *const c_char,
+    cursor: u32,
+    fps_num: u32,
+    fps_den: u32,
+    frame_buffer_frames: u32,
+) -> i32 {
+    if target.is_null() {
+        return ERR_INVALID_ARGUMENT;
+    }
+    let target = unsafe { CStr::from_ptr(target) }
+        .to_str()
+        .unwrap_or_default()
+        .to_string();
+    if target.is_empty() {
+        return ERR_INVALID_ARGUMENT;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (id, cursor, fps_num, fps_den, frame_buffer_frames);
+        return with_mixer(|mixer| {
+            set_error(
+                &mixer.telemetry,
+                "Desktop capture is only available on Windows",
+            );
+            ERR_IO
+        })
+        .unwrap_or(ERR_IO);
+    }
+    #[cfg(windows)]
+    {
+        crate::diag::info(&format!("desktop_start id={id} target={target}"));
+        let values = match with_mixer(|mixer| {
+            let mut shared = mixer.shared.lock_or_recover();
+            // A desktop input replaces any other source on the same id; this also
+            // makes the reconcile that follows a host publish idempotent.
+            let previous_desktop = shared.desktops.remove(&id);
+            let previous_receiver = shared.receivers.remove(&id);
+            let previous_video = shared.videos.remove(&id);
+            let session_depth = shared.frame_buffer_frames.clamp(1, 8);
+            let depth = if frame_buffer_frames == 0 {
+                session_depth
+            } else {
+                frame_buffer_frames.clamp(1, 8)
+            };
+            let (fps_num, fps_den) = if fps_num == 0 || fps_den == 0 {
+                (shared.master_fps_num, shared.master_fps_den)
+            } else {
+                (fps_num, fps_den)
+            };
+            (
+                Arc::clone(&shared.uploads),
+                shared.gpu_video.clone(),
+                depth,
+                fps_num,
+                fps_den,
+                previous_desktop,
+                previous_receiver,
+                previous_video,
+            )
+        }) {
+            Ok(values) => values,
+            Err(code) => return code,
+        };
+        let (
+            uploads,
+            gpu,
+            depth,
+            fps_num,
+            fps_den,
+            previous_desktop,
+            previous_receiver,
+            previous_video,
+        ) = values;
+        // Join outside the shared lock.
+        drop(previous_desktop);
+        drop(previous_receiver);
+        drop(previous_video);
+        let Some(gpu) = gpu else {
+            return report_io("Desktop capture requires the DX12 renderer");
+        };
+        match crate::desktop::win::DesktopPump::start(
+            id,
+            &target,
+            cursor != 0,
+            fps_num,
+            fps_den,
+            depth,
+            uploads,
+            gpu,
+        ) {
+            Ok(pump) => insert_desktop(id, pump),
+            Err(error) => report_io(error),
+        }
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -6721,12 +6888,20 @@ unsafe fn mixer_source_status_ffi(id: u64, out: *mut MixerSourceStatus) -> i32 {
     with_mixer(|mixer| {
         let (connected, has_video, uploads) = {
             let shared = mixer.shared.lock_or_recover();
-            let (connected, has_video) = shared
+            let (mut connected, has_video) = shared
                 .receivers
                 .get(&id)
                 .map(LiveReceiver::source_status)
                 .map(|(connected, has_video, _)| (connected, has_video))
                 .unwrap_or((false, false));
+            #[cfg(windows)]
+            if shared
+                .desktops
+                .get(&id)
+                .is_some_and(|pump| pump.connected())
+            {
+                connected = true;
+            }
             (connected, has_video, Arc::clone(&shared.uploads))
         };
         let store = uploads.lock_or_recover();
@@ -6753,14 +6928,28 @@ unsafe fn mixer_source_copy_error_ffi(id: u64, out: *mut u8, cap: usize) -> i32 
         return ERR_INVALID_ARGUMENT;
     }
     let error = with_mixer(|mixer| {
-        mixer
-            .shared
-            .lock_or_recover()
+        let shared = mixer.shared.lock_or_recover();
+        let receiver = shared
             .receivers
             .get(&id)
             .map(LiveReceiver::source_status)
             .map(|(_, _, error)| error)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if !receiver.is_empty() {
+            return receiver;
+        }
+        #[cfg(windows)]
+        {
+            shared
+                .desktops
+                .get(&id)
+                .map(|pump| pump.error())
+                .unwrap_or_default()
+        }
+        #[cfg(not(windows))]
+        {
+            String::new()
+        }
     })
     .unwrap_or_default();
     let n = error.len().min(cap);
@@ -6788,6 +6977,8 @@ fn mixer_destroy_source_ffi(id: u64) -> i32 {
             drop(taken.receiver);
             #[cfg(any(windows, target_os = "macos"))]
             drop(taken.video);
+            #[cfg(windows)]
+            drop(taken.desktop);
             taken.uploads.lock_or_recover().unregister(id);
             OK
         }

@@ -148,6 +148,7 @@ GPUフレーム型とアップロード／取り込みの契約は全プラッ�
 | 段階 | Windows | macOS | Linux |
 |---|---|---|---|
 | ファイル／UVCデコード | Media Foundation（ハードウェアトランスフォーム、D3Dマネージャー） | AVFoundation／VideoToolboxから`CVMetalTextureCache`へ | Vulkan Video |
+| デスクトップキャプチャ | Windows.Graphics.Captureから共有D3D11テクスチャへ。その後DX12 ring | 非対応 | 非対応 |
 | フレームアップロード | ReBARまたはVulkan host-visible ring | Unified Memoryの共有`MTLTexture` ring | Vulkan staging／host-visible |
 | NDI取り込み | ReBAR／Vulkan ingest ring | lease付きUnified Memory ring | Vulkan ingest ring |
 | MP4書き出し | Media FoundationのハードウェアH.264/HEVC | AVAssetWriter／VideoToolboxのH.264/HEVC | 非対応 |

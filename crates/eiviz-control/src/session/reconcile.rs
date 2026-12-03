@@ -33,6 +33,7 @@ pub enum ReconcileOp {
         path: String,
     },
     StartVideo(VideoStartApply),
+    StartDesktop(DesktopStartApply),
     ConnectOmt(LiveConnectApply),
     ConnectNdi(LiveConnectApply),
     ConnectDeckLink(LiveConnectApply),
@@ -504,6 +505,7 @@ pub fn apply_one<P: crate::port::MixerPort + ?Sized>(
         | ReconcileOp::DefineMixInput(_)
         | ReconcileOp::LoadStill { .. }
         | ReconcileOp::StartVideo(_)
+        | ReconcileOp::StartDesktop(_)
         | ReconcileOp::ConnectOmt(_)
         | ReconcileOp::ConnectNdi(_)
         | ReconcileOp::ConnectDeckLink(_)
@@ -568,6 +570,12 @@ fn apply_inputs<P: crate::port::MixerPort + ?Sized>(
         ),
         ReconcileOp::StartVideo(spec) => accept_io(
             port.video_start(spec.clone()),
+            statuses,
+            crate::ids::ResourceKind::Input,
+            spec.id,
+        ),
+        ReconcileOp::StartDesktop(spec) => accept_io(
+            port.desktop_start(spec.clone()),
             statuses,
             crate::ids::ResourceKind::Input,
             spec.id,
@@ -867,6 +875,14 @@ fn input_ops(input: &InputDto) -> Vec<ReconcileOp> {
             fps_den: input.capture_fps_den,
             frame_buffer_frames: input.frame_buffer_frames,
             position_hns: 0,
+        })],
+        InputKind::Desktop => vec![ReconcileOp::StartDesktop(DesktopStartApply {
+            id: input.id,
+            target: input.path_or_address.clone().unwrap_or_default(),
+            cursor: input.desktop_cursor,
+            fps_num: input.capture_fps_num,
+            fps_den: input.capture_fps_den,
+            frame_buffer_frames: input.frame_buffer_frames,
         })],
         InputKind::OMT => vec![ReconcileOp::ConnectOmt(live_connect(input))],
         InputKind::NDI => vec![ReconcileOp::ConnectNdi(live_connect(input))],
@@ -1257,6 +1273,7 @@ fn input_desired_equal(a: &InputDto, b: &InputDto) -> bool {
         && a.capture_height == b.capture_height
         && a.capture_fps_num == b.capture_fps_num
         && a.capture_fps_den == b.capture_fps_den
+        && a.desktop_cursor == b.desktop_cursor
         && a.decklink_mode == b.decklink_mode
 }
 
@@ -1582,6 +1599,49 @@ fn destination_apply(output: &OutputDto) -> StreamDestinationApply {
 mod tests {
     use super::*;
     use crate::session::parse;
+
+    #[test]
+    fn desktop_input_maps_to_start_desktop_and_cursor_change_restarts() {
+        let src = br#"{
+          "version": 2,
+          "inputs": [{
+            "id": 20,
+            "name": "Desktop",
+            "kind": "Desktop",
+            "pathOrAddress": "display:0",
+            "captureFpsNum": 60,
+            "captureFpsDen": 1,
+            "frameBufferFrames": 3
+          }],
+          "scenes": [],
+          "units": []
+        }"#;
+        let doc = parse(src).unwrap();
+        let ops = plan(None, &doc);
+        let spec = ops
+            .iter()
+            .find_map(|op| match op {
+                ReconcileOp::StartDesktop(spec) => Some(spec),
+                _ => None,
+            })
+            .expect("desktop start");
+        assert_eq!(spec.target, "display:0");
+        assert!(spec.cursor);
+        assert_eq!(spec.fps_num, 60);
+        assert_eq!(spec.frame_buffer_frames, 3);
+
+        let mut changed = doc.clone();
+        changed.inputs[0].desktop_cursor = false;
+        let ops = plan(Some(&doc), &changed);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, ReconcileOp::DestroySource { id: 20 }))
+        );
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, ReconcileOp::StartDesktop(spec) if !spec.cursor))
+        );
+    }
 
     #[test]
     fn cold_apply_creates_graph_in_order() {

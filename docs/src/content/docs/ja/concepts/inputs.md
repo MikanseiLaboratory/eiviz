@@ -31,6 +31,7 @@ InputはSceneの構成要素となるだけでなく、Mixing UnitやOutputへ�
 - **静止画**: PNG、JPEGなど
 - **動画ファイル**: MP4など（ハードウェアデコード対応）
 - **UVCデバイス**: USBウェブカメラ、キャプチャカード
+- **デスクトップ**: Windowsのディスプレイまたはウィンドウ
 - **ネットワーク受信**: NDI、OMT（OpenMediaTransport）
 - **Mix**: 既存のMixing Unit出力やMultiviewをバッファ付き入力として再利用（多段M/E用）
 - **Audio**: マイク入力やアプリケーション音声の単独取り込み
@@ -40,5 +41,5 @@ InputはSceneの構成要素となるだけでなく、Mixing UnitやOutputへ�
 Inputには複数のタグを設定でき、種別（Kind）やカスタムタグによる絞り込み表示が可能です。
 
 - **タグの付与**: Input追加・編集画面のチェックボックスで設定します。1つのInputに複数のタグを付与できます。
-- **絞り込み**: 一覧上部のタブからタグや入力種別（Colours、Still、Video、OMT、NDI、UVC、Mixなど）を選択して、一覧の表示を絞り込めます。
+- **絞り込み**: 一覧上部のタブからタグや入力種別（Colours、Still、Video、OMT、NDI、UVC、Desktop、Mixなど）を選択して、一覧の表示を絞り込めます。
 - **タグの管理**: タブ領域を右クリックすることで、タグの追加、名前変更、削除を行えます。

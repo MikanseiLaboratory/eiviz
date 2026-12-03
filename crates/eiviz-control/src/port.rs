@@ -38,6 +38,12 @@ pub trait MixerPort: Send {
     fn define_mix_input(&mut self, spec: MixInputApply) -> ControlResult<()>;
     fn load_still(&mut self, id: u64, path: &str) -> ControlResult<()>;
     fn video_start(&mut self, spec: VideoStartApply) -> ControlResult<()>;
+    fn desktop_start(&mut self, spec: DesktopStartApply) -> ControlResult<()> {
+        let _ = spec;
+        Err(crate::error::ControlError::io(
+            "Desktop capture is not available",
+        ))
+    }
     fn omt_connect(&mut self, spec: LiveConnectApply) -> ControlResult<()>;
     fn ndi_connect(&mut self, spec: LiveConnectApply) -> ControlResult<()>;
     fn audio_capture_start(&mut self, spec: AudioCaptureApply) -> ControlResult<()>;
@@ -145,6 +151,9 @@ pub trait MixerPort: Send {
     }
     fn discover_uvc_modes(&self, device_id: &str) -> ControlResult<String> {
         let _ = device_id;
+        Ok("[]".into())
+    }
+    fn discover_desktop(&self) -> ControlResult<String> {
         Ok("[]".into())
     }
     fn discover_audio(&self) -> ControlResult<String> {
@@ -364,6 +373,17 @@ pub struct VideoStartApply {
     pub fps_den: u32,
     pub frame_buffer_frames: u32,
     pub position_hns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DesktopStartApply {
+    pub id: u64,
+    /// `display:<index>` or `window:<HWND>`.
+    pub target: String,
+    pub cursor: bool,
+    pub fps_num: u32,
+    pub fps_den: u32,
+    pub frame_buffer_frames: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]

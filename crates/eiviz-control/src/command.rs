@@ -166,6 +166,7 @@ pub enum DiscoverKind {
     Audio,
     Uvc,
     UvcModes,
+    Desktop,
 }
 
 impl DiscoverKind {
@@ -176,6 +177,7 @@ impl DiscoverKind {
             Self::Audio => "audio",
             Self::Uvc => "uvc",
             Self::UvcModes => "uvcModes",
+            Self::Desktop => "desktop",
         }
     }
 
@@ -186,6 +188,7 @@ impl DiscoverKind {
             "audio" => Some(Self::Audio),
             "uvc" => Some(Self::Uvc),
             "uvcModes" | "uvc-modes" | "uvc_modes" => Some(Self::UvcModes),
+            "desktop" => Some(Self::Desktop),
             _ => None,
         }
     }

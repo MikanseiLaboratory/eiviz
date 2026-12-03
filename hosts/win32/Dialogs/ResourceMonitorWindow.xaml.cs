@@ -111,7 +111,7 @@ public partial class ResourceMonitorWindow : Window
             inputs.TryGetValue(input.Id, out var live);
             var ram = usage.RamBytes;
             var vram = usage.VramBytes;
-            var cpu = input.Kind is InputKind.OMT or InputKind.NDI or InputKind.UVC or InputKind.Video ? "live" : "—";
+            var cpu = input.Kind is InputKind.OMT or InputKind.NDI or InputKind.UVC or InputKind.Desktop or InputKind.Video ? "live" : "—";
             rows.Add(new Row(
                 input.ListLabel,
                 input.Kind.ToString(),

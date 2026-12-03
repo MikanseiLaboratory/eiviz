@@ -351,6 +351,7 @@ impl ControlService {
                     crate::command::DiscoverKind::UvcModes => {
                         self.port.discover_uvc_modes(&query)?
                     }
+                    crate::command::DiscoverKind::Desktop => self.port.discover_desktop()?,
                 };
                 let kind_name = kind.as_str();
                 let meta = self.meta(request_id);

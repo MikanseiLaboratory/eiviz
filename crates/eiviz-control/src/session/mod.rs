@@ -439,6 +439,7 @@ session_string_enum! {
         OMT,
         NDI,
         UVC,
+        Desktop,
         Mix,
         Audio,
         DeckLink,
@@ -665,6 +666,9 @@ pub struct InputDto {
     pub capture_fps_num: u32,
     #[serde(default)]
     pub capture_fps_den: u32,
+    /// Draw the OS cursor in a desktop capture. Ignored by other kinds.
+    #[serde(default = "default_true")]
+    pub desktop_cursor: bool,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]

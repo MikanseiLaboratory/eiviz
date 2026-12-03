@@ -149,6 +149,23 @@ pub fn validate(doc: &Document) -> Result<(), ValidationError> {
             }
         }
     }
+    for input in &doc.inputs {
+        if input.kind != InputKind::Desktop {
+            continue;
+        }
+        if input
+            .path_or_address
+            .as_deref()
+            .unwrap_or_default()
+            .trim()
+            .is_empty()
+        {
+            return Err(ValidationError::new(format!(
+                "desktop input {} needs a display or window target",
+                input.id
+            )));
+        }
+    }
     detect_mix_cycles(doc)?;
     for output in &doc.outputs {
         match output.source_kind {
@@ -852,6 +869,28 @@ mod tests {
         let doc = parse(src).unwrap();
         let err = validate(&doc).unwrap_err();
         assert!(err.message.contains("preview"), "{}", err.message);
+    }
+
+    #[test]
+    fn desktop_input_requires_a_target() {
+        let src = br#"{
+          "version": 2,
+          "inputs": [{ "id": 2, "name": "Desktop", "kind": "Desktop" }],
+          "scenes": [{ "id": 1, "name": "Scene 1", "layers": [{ "inputId": 2, "width": 1, "height": 1 }] }],
+          "units": [{ "id": 1, "name": "MU 1" }]
+        }"#;
+        let doc = parse(src).unwrap();
+        let err = validate(&doc).unwrap_err();
+        assert!(err.message.contains("desktop input"), "{}", err.message);
+
+        let src = br#"{
+          "version": 2,
+          "inputs": [{ "id": 2, "name": "Desktop", "kind": "Desktop", "pathOrAddress": "display:0" }],
+          "scenes": [{ "id": 1, "name": "Scene 1", "layers": [{ "inputId": 2, "width": 1, "height": 1 }] }],
+          "units": [{ "id": 1, "name": "MU 1" }]
+        }"#;
+        let doc = parse(src).unwrap();
+        validate(&doc).unwrap();
     }
 
     #[test]

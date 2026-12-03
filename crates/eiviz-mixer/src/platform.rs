@@ -66,7 +66,7 @@ pub fn set_thread_time_constraint(_period_ms: u32, _computation_ms: u32) {}
 pub fn accel_profile() -> &'static str {
     #[cfg(windows)]
     {
-        "decode=media-foundation-dxva upload=rebar/vulkan ingest=rebar/vulkan export=media-foundation live=openh264 replay=vmx1-cpu decklink=yes"
+        "decode=media-foundation-dxva upload=rebar/vulkan ingest=rebar/vulkan export=media-foundation live=openh264 desktop=wgc replay=vmx1-cpu decklink=yes"
     }
     #[cfg(target_os = "macos")]
     {

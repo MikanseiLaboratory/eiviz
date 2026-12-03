@@ -37,6 +37,7 @@ public partial class AddInputWindow : Window, IModalDialog
             InputKind.OMT,
             InputKind.NDI,
             InputKind.UVC,
+            InputKind.Desktop,
             InputKind.DeckLink,
             InputKind.Replay
         };
@@ -50,6 +51,7 @@ public partial class AddInputWindow : Window, IModalDialog
         RefreshOmt();
         RefreshNdi();
         RefreshUvc();
+        RefreshDesktop();
         RefreshAudioDevices();
     }
 
@@ -81,6 +83,7 @@ public partial class AddInputWindow : Window, IModalDialog
     public uint ResultCaptureHeight { get; private set; }
     public uint ResultCaptureFpsNum { get; private set; } = 60;
     public uint ResultCaptureFpsDen { get; private set; } = 1;
+    public bool ResultDesktopCursor { get; private set; } = true;
     public IReadOnlyList<string> ResultTags { get; private set; } = [];
     public MixSource ResultMixSource { get; private set; } = MixSource.MuProgram;
     public ulong ResultMixTargetId { get; private set; }
@@ -202,6 +205,13 @@ public partial class AddInputWindow : Window, IModalDialog
                 }
             }
         }
+        if (input.Kind == InputKind.Desktop)
+        {
+            SelectTag(DesktopFpsBox, (input.CaptureFpsNum == 0 ? 60u : input.CaptureFpsNum).ToString());
+            SelectTag(DesktopBufferBox, Math.Clamp(input.FrameBufferFrames == 0 ? 3 : input.FrameBufferFrames, 1u, 8u).ToString());
+            DesktopCursorBox.IsChecked = input.DesktopCursor;
+            RefreshDesktop(input.PathOrAddress);
+        }
         Highlight();
         foreach (var button in CategoryButtons())
         {
@@ -236,6 +246,7 @@ public partial class AddInputWindow : Window, IModalDialog
         OmtPanel.Visibility = VisibleIf(InputKind.OMT);
         NdiPanel.Visibility = VisibleIf(InputKind.NDI);
         UvcPanel.Visibility = VisibleIf(InputKind.UVC);
+        DesktopPanel.Visibility = VisibleIf(InputKind.Desktop);
         DeckLinkPanel.Visibility = VisibleIf(InputKind.DeckLink);
         MixPanel.Visibility = VisibleIf(InputKind.Mix);
         AudioPanel.Visibility = VisibleIf(InputKind.Audio);
@@ -540,6 +551,51 @@ public partial class AddInputWindow : Window, IModalDialog
             UvcModeBox.SelectedIndex = 0;
     }
 
+    private void RefreshDesktop_Click(object sender, RoutedEventArgs e) => RefreshDesktop();
+
+    private async void RefreshDesktop(string? select = null)
+    {
+        if (DesktopStatus is not null)
+            DesktopStatus.Text = Loc.T("settings.desktopLoading");
+        string payload;
+        try
+        {
+            payload = await Task.Run(() => DiscoverHost("desktop"));
+        }
+        catch (Exception ex)
+        {
+            if (DispatcherQueue.HasThreadAccess && DesktopStatus is not null)
+                DesktopStatus.Text = ex.Message;
+            return;
+        }
+        if (!DispatcherQueue.HasThreadAccess)
+            return;
+        var items = InputHostDiscovery.DesktopTargets(payload)
+            .Select(target => new DesktopTargetItem(target, available: true))
+            .ToList();
+        // A saved window handle stops existing when the window closes. Keep the
+        // stored id visible so the operator can pick a replacement.
+        if (!string.IsNullOrWhiteSpace(select)
+            && items.All(item => item.Target.Id != select))
+        {
+            items.Insert(0, new DesktopTargetItem(
+                new DesktopTargetInfo
+                {
+                    Kind = "window",
+                    Id = select,
+                    Name = select
+                },
+                available: false));
+        }
+        DesktopList.ItemsSource = items;
+        if (!string.IsNullOrWhiteSpace(select))
+            DesktopList.SelectedItem = items.FirstOrDefault(item => item.Target.Id == select);
+        else if (items.Count > 0)
+            DesktopList.SelectedIndex = 0;
+        if (DesktopStatus is not null)
+            DesktopStatus.Text = items.Count == 0 ? Loc.T("settings.desktopNone") : "";
+    }
+
     private void Ok_Click(object sender, RoutedEventArgs e) => Accept();
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => Cancel();
@@ -720,6 +776,34 @@ public partial class AddInputWindow : Window, IModalDialog
                 ResultCaptureFpsDen = mode.FpsDen == 0 ? 1 : mode.FpsDen;
                 ResultFrameBufferFrames = ReadBuffer(UvcBufferBox, 3);
                 ResultDecodePath = ReadDecodePath(UvcDecodeBox);
+                break;
+            case InputKind.Desktop:
+                if (DesktopList.SelectedItem is not DesktopTargetItem desktop)
+                {
+                    HostMessage.Show(this, Loc.T("settings.desktopNone"), Loc.T("msg.addInput"));
+                    return;
+                }
+                if (!desktop.Available)
+                {
+                    HostMessage.Show(this, Loc.T("settings.desktopUnavailableTarget"), Loc.T("msg.addInput"));
+                    return;
+                }
+                if (desktop.Target.Protected)
+                {
+                    HostMessage.Show(this, Loc.T("settings.desktopProtected"), Loc.T("msg.addInput"));
+                    return;
+                }
+                ResultPath = desktop.Target.Id;
+                ResultName = desktop.Label;
+                ResultCaptureWidth = desktop.Target.Width;
+                ResultCaptureHeight = desktop.Target.Height;
+                ResultCaptureFpsNum = DesktopFpsBox.SelectedItem is ComboBoxItem { Tag: string fps }
+                    && uint.TryParse(fps, out var rate)
+                        ? rate
+                        : 60u;
+                ResultCaptureFpsDen = 1;
+                ResultFrameBufferFrames = ReadBuffer(DesktopBufferBox, 3);
+                ResultDesktopCursor = DesktopCursorBox.IsChecked == true;
                 break;
             case InputKind.Replay:
                 ResultPath = "";
@@ -994,6 +1078,43 @@ public partial class AddInputWindow : Window, IModalDialog
     private sealed record CameraItem(string Name, string Link)
     {
         public override string ToString() => Name;
+    }
+
+    private sealed class DesktopTargetItem
+    {
+        public DesktopTargetItem(DesktopTargetInfo target, bool available)
+        {
+            Target = target;
+            Available = available;
+        }
+
+        public DesktopTargetInfo Target { get; }
+        public bool Available { get; }
+
+        public string Label
+        {
+            get
+            {
+                if (!Available)
+                    return $"{Target.Id} ({Loc.T("settings.desktopUnavailable")})";
+                if (Target.Kind == "display")
+                {
+                    var text = Loc.Format(
+                        "settings.desktopDisplay",
+                        Target.Index + 1,
+                        Target.Width,
+                        Target.Height);
+                    return Target.Primary
+                        ? $"{text} ({Loc.T("settings.desktopPrimary")})"
+                        : text;
+                }
+                return Target.Protected
+                    ? $"{Target.Name} ({Loc.T("settings.desktopProtected")})"
+                    : Target.Name;
+            }
+        }
+
+        public override string ToString() => Label;
     }
 
     private sealed record MixTargetItem(string Name, ulong Id, bool IsMultiview)

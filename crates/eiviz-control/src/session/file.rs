@@ -577,6 +577,7 @@ fn input_to_pb(input: &InputDto) -> pb::Input {
         capture_height: input.capture_height,
         capture_fps_num: input.capture_fps_num,
         capture_fps_den: input.capture_fps_den,
+        desktop_cursor: input.desktop_cursor,
         tags: input.tags.clone(),
         mix_source: mix_source_to_pb(input.mix_source).into(),
         mix_target_id: input.mix_target_id,
@@ -626,6 +627,7 @@ fn input_from_pb(input: pb::Input) -> Result<InputDto, String> {
         capture_height: input.capture_height,
         capture_fps_num: input.capture_fps_num,
         capture_fps_den: input.capture_fps_den,
+        desktop_cursor: input.desktop_cursor,
         tags: input.tags,
         mix_source: mix_source_from_pb(input.mix_source)?,
         mix_target_id: input.mix_target_id,
@@ -1931,6 +1933,7 @@ fn input_kind_to_pb(kind: InputKind) -> pb::InputKind {
         InputKind::OMT => pb::InputKind::Omt,
         InputKind::NDI => pb::InputKind::Ndi,
         InputKind::UVC => pb::InputKind::Uvc,
+        InputKind::Desktop => pb::InputKind::Desktop,
         InputKind::Mix => pb::InputKind::Mix,
         InputKind::Audio => pb::InputKind::Audio,
         InputKind::DeckLink => pb::InputKind::DeckLink,
@@ -1949,6 +1952,7 @@ fn input_kind_from_pb(value: i32) -> Result<InputKind, String> {
         Ok(pb::InputKind::Omt) => Ok(InputKind::OMT),
         Ok(pb::InputKind::Ndi) => Ok(InputKind::NDI),
         Ok(pb::InputKind::Uvc) => Ok(InputKind::UVC),
+        Ok(pb::InputKind::Desktop) => Ok(InputKind::Desktop),
         Ok(pb::InputKind::Mix) => Ok(InputKind::Mix),
         Ok(pb::InputKind::Audio) => Ok(InputKind::Audio),
         Ok(pb::InputKind::DeckLink) => Ok(InputKind::DeckLink),
@@ -2040,6 +2044,21 @@ mod tests {
   "nextOutputId": 101,
   "selectedUnitId": 1
 }"#
+    }
+
+    #[test]
+    fn protobuf_roundtrip_keeps_desktop_input() {
+        let mut original = parse(sample_json()).unwrap();
+        original.inputs[0].kind = InputKind::Desktop;
+        original.inputs[0].path_or_address = Some("display:1".into());
+        original.inputs[0].desktop_cursor = false;
+        let decoded = decode_file(&encode_file(&original).unwrap()).unwrap();
+        assert_eq!(decoded.inputs[0].kind, InputKind::Desktop);
+        assert_eq!(
+            decoded.inputs[0].path_or_address.as_deref(),
+            Some("display:1")
+        );
+        assert!(!decoded.inputs[0].desktop_cursor);
     }
 
     #[test]

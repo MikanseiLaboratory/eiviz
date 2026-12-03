@@ -580,6 +580,27 @@ internal static class MixerApply
                 (uint)decodePath),
             "UVC start"));
 
+    public static bool StartDesktop(
+        ulong sourceId,
+        string target,
+        bool cursor,
+        uint fpsNum,
+        uint fpsDen,
+        uint frameBufferFrames = 3) => Try(() =>
+    {
+        if (string.IsNullOrWhiteSpace(target))
+            throw new InvalidOperationException("Desktop capture needs a display or window target.");
+        MixerNative.ThrowIfFailed(
+            MixerNative.DesktopStart(
+                sourceId,
+                target,
+                cursor ? 1u : 0u,
+                fpsNum,
+                fpsDen,
+                Math.Clamp(frameBufferFrames == 0 ? 3u : frameBufferFrames, 1u, 8u)),
+            "Desktop capture start");
+    }, reportLoadError: true);
+
     public static bool RemoveOutput(ulong outputId) => Try(() => MixerNative.OutputRemove(outputId));
 
     public static bool DefineGenerator(

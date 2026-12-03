@@ -138,6 +138,8 @@ message Input {
   // Decode OMT video bit-identically to the CPU decoder (GPU path only).
   bool omt_decode_exact = 42;
   NdiQualityPolicy ndi_quality_policy = 43;
+  // Draw the OS cursor in a desktop capture.
+  bool desktop_cursor = 44;
 }
 
 message SceneLayer {
@@ -448,6 +450,7 @@ enum InputKind {
   INPUT_KIND_AUDIO = 10;
   INPUT_KIND_DECK_LINK = 11;
   INPUT_KIND_REPLAY = 12;
+  INPUT_KIND_DESKTOP = 13;
 }
 
 enum ReplayProfile {

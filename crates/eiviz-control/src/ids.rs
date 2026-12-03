@@ -265,6 +265,7 @@ mod tests {
             capture_height: 0,
             capture_fps_num: 0,
             capture_fps_den: 0,
+            desktop_cursor: true,
             tags: Vec::new(),
             mix_source: Default::default(),
             mix_target_id: 0,
