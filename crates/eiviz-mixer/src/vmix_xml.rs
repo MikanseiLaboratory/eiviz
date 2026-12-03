@@ -39,7 +39,9 @@ pub struct ReplayLive {
 
 #[derive(Debug, Clone, Default)]
 pub struct ReplayChannelLive {
-    /// The channel's transport is running.
+    /// The channel's transport is running. Part of the replay live state the
+    /// engine publishes; the XML node does not carry it yet.
+    #[allow(dead_code)]
     pub playing: bool,
     /// The transport is following the recording edge (the "Live" position).
     pub live: bool,

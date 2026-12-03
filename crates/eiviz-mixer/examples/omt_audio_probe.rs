@@ -31,7 +31,6 @@ fn main() {
     let mut last_ts: Option<i64> = None;
     let mut gaps = 0u64;
     let mut max_gap = 0i64;
-    let mut total_frames = 0i64;
     let mut silent = 0u64;
     let mut silent_runs: Vec<(u64, u64)> = Vec::new();
     let mut run_start: Option<u64> = None;
@@ -64,7 +63,6 @@ fn main() {
                 if let Some(video_ts) = last_video_ts {
                     offsets.push((frame.timestamp - video_ts) as f64 / 10_000.0);
                 }
-                total_frames += 1;
                 count += 1;
                 let bytes = &frame.pcm_planar_f32;
                 let mut sum = 0.0f64;

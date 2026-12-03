@@ -232,14 +232,6 @@ impl Presenters {
         self.monitor_sources.values().copied().collect()
     }
 
-    pub fn attached_monitor_sources_due(&self, frame_i: u64) -> Vec<u64> {
-        self.monitor_sources
-            .iter()
-            .filter(|(id, _)| frame_i % u64::from(self.interval_for(**id)) == 0)
-            .map(|(_, source)| *source)
-            .collect()
-    }
-
     pub fn any_monitor_due(&self, frame_i: u64) -> bool {
         self.monitors
             .keys()

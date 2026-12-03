@@ -84,6 +84,8 @@ impl SharedMediaClock {
         }
     }
 
+    /// Clock pinned to a known epoch, so tests can reason about absolute times.
+    #[cfg(test)]
     pub fn at(epoch: Instant) -> Self {
         Self { epoch }
     }
@@ -98,15 +100,6 @@ impl SharedMediaClock {
 
     pub fn frames_elapsed(self, rate: Rate, now: Instant) -> u64 {
         rate.frames_elapsed(now.saturating_duration_since(self.epoch))
-    }
-
-    pub fn pts_for_index(self, rate: Rate, idx: u64) -> i64 {
-        rate.pts(idx)
-    }
-
-    pub fn now_pts(self, now: Instant) -> i64 {
-        let nanos = now.saturating_duration_since(self.epoch).as_nanos();
-        (nanos / 100) as i64
     }
 
     pub fn audio_deadline(self, samples: u64, sample_rate: u32) -> Instant {

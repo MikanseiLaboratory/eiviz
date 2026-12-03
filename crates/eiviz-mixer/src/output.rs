@@ -254,6 +254,7 @@ pub(crate) fn release_send_cmd(cmd: SendCmd) {
 
 /// Keep audio in order; keep only the last CPU/GPU video in a drain so a slow
 /// output does not send stale frames. Dropped GPU frames free the send ring.
+#[cfg(test)]
 pub(crate) fn coalesce_latest_video(cmds: Vec<SendCmd>) -> Vec<SendCmd> {
     let mut last_video = None;
     let mut out = Vec::with_capacity(cmds.len());
@@ -281,6 +282,7 @@ pub(crate) fn coalesce_latest_video(cmds: Vec<SendCmd>) -> Vec<SendCmd> {
 
 /// Send audio before video in a drain. OMT PCM uses AudioIngress; NDI audio
 /// still leaves this worker before SpeedHQ.
+#[cfg(test)]
 pub(crate) fn take_audio_first(cmds: Vec<SendCmd>) -> Vec<SendCmd> {
     let mut out = Vec::with_capacity(cmds.len());
     let mut pending_video = Vec::new();

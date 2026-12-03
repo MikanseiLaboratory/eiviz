@@ -421,13 +421,6 @@ struct CopyJob {
 // and is never dereferenced by the pool.
 unsafe impl Send for CopyJob {}
 
-/// Slots handed to the pool and not yet returned.
-/// Angles up to which the readback copy runs on the pool rather than on the render thread.
-///
-/// Above this the pool's calls back into the engine cost the deck more than the copy costs
-/// the render thread: see the note in `emit_replay`.
-pub const OFFLOAD_MAX_ANGLES: usize = usize::MAX;
-
 /// Jobs the pool may hold at once. Beyond this the copy is made on the render thread, so the
 /// render thread never depends on the pool catching up.
 ///
@@ -438,11 +431,6 @@ pub const OFFLOAD_MAX_ANGLES: usize = usize::MAX;
 const MAX_IN_FLIGHT: usize = 48;
 
 static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
-
-/// Slots the pool is working on, so callers can tell a busy pool from an idle one.
-pub fn in_flight() -> usize {
-    IN_FLIGHT.load(Ordering::Relaxed)
-}
 
 fn pool() -> &'static mpsc::Sender<CopyJob> {
     use std::sync::OnceLock;

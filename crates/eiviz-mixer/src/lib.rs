@@ -625,16 +625,6 @@ impl OutputHandle {
                 .map_err(|error| error.message),
         }
     }
-
-    fn ndi_audio_first(&self) -> bool {
-        match self {
-            Self::Omt(_) => false,
-            #[cfg(any(windows, target_os = "macos"))]
-            Self::Ndi(_) => true,
-            Self::Pro(_) => false,
-            Self::Stream(_) => false,
-        }
-    }
 }
 
 fn lock_stream(

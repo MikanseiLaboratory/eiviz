@@ -61,6 +61,7 @@ pub fn bgra_to_rgba_rows(
     }
     // No aarch64 kernel yet: the swap is a byte permute, but a NEON version
     // would need aarch64 CI to prove it byte-identical, so it stays scalar.
+    #[cfg(not(target_arch = "x86_64"))]
     scalar::bgra_to_rgba_rows(src, src_stride, dst, dst_stride, width, height);
 }
 

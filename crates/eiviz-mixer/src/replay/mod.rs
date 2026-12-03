@@ -624,6 +624,7 @@ impl ReplayEngine {
     /// Monotonic count of [`ReplayEngine::set_gpu`] calls (`0` before the first render
     /// loop ever reached this engine). Exposed so tests can watch a replaced device
     /// drop the caches it left behind.
+    #[cfg(test)]
     pub fn gpu_generation(&self) -> u64 {
         self.gpu_generation.load(Ordering::Acquire)
     }
