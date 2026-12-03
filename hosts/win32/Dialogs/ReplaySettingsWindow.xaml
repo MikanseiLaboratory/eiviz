@@ -81,12 +81,12 @@
                      and its free space is read from the mixer. -->
                 <!-- WINUI: WinUI has no GridView, so the columns are a Grid inside the row
                      template, titled by the Grid above the list. -->
-                <Grid Margin="0,8,0,0">
+                <Grid Margin="0,8,12,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="520"/>
-                        <ColumnDefinition Width="180"/>
-                        <ColumnDefinition Width="200"/>
-                        <ColumnDefinition Width="100"/>
+                        <ColumnDefinition Width="*" MinWidth="240"/>
+                        <ColumnDefinition Width="140"/>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="90"/>
                         <ColumnDefinition Width="80"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Style="{StaticResource ColumnTitle}"
@@ -100,13 +100,13 @@
                           SelectionMode="Single">
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Grid>
+                            <Grid Margin="0,0,12,0">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="520"/>
-                                    <ColumnDefinition Width="180"/>
-                                    <ColumnDefinition Width="200"/>
-                                    <ColumnDefinition Width="100"/>
-                                    <ColumnDefinition Width="80"/>
+                        <ColumnDefinition Width="*" MinWidth="240"/>
+                        <ColumnDefinition Width="140"/>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="90"/>
+                        <ColumnDefinition Width="80"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBox Grid.Column="0" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}"
                                          Height="24" Margin="2,1" VerticalContentAlignment="Center"
@@ -245,7 +245,7 @@
                           ScrollViewer.HorizontalScrollBarVisibility="Auto">
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Grid>
+                            <Grid Margin="0,0,12,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="170"/>
                                     <ColumnDefinition Width="100"/>

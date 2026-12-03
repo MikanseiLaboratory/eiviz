@@ -608,7 +608,7 @@
                                 Click="MarkOut_Click"
                                 ToolTipService.ToolTip="{host:LocExtension Key=replay.markOutHint}"
                                 Content="{host:LocExtension Key=replay.markOut}"/>
-                        <Button x:Name="CancelMarkButton" Width="72" Height="44" Margin="4,0,0,0"
+                        <Button x:Name="CancelMarkButton" Width="96" Height="44" Margin="4,0,0,0"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 Click="CancelMark_Click"
                                 ToolTipService.ToolTip="{host:LocExtension Key=replay.cancelMarkHint}"

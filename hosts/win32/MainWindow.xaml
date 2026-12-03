@@ -248,13 +248,13 @@
                             </controls:DockPanel>
                             <StackPanel controls:DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
                                 <Button x:Name="MultiviewButton" Content="{host:LocExtension Key=chrome.multiview}"
-                                        Width="96" Height="28" Margin="8,0,8,0" Click="OpenMultiview_Click" />
+                                        Width="108" Height="28" Margin="8,0,8,0" Click="OpenMultiview_Click" />
                                 <Button Content="{host:LocExtension Key=chrome.stream}"
-                                        Width="88" Height="28" Margin="0,0,8,0" Click="OpenStream_Click" />
+                                        Width="108" Height="28" Margin="0,0,8,0" Click="OpenStream_Click" />
                                 <Button Content="{host:LocExtension Key=chrome.overlay}"
-                                        Width="88" Height="28" Click="OpenOverlay_Click" />
+                                        Width="108" Height="28" Click="OpenOverlay_Click" />
                                 <Button x:Name="ReplayButton" Content="{host:LocExtension Key=chrome.replay}"
-                                        Width="104" Height="28" Margin="8,0,0,0" Visibility="Collapsed" Click="Replay_Click" />
+                                        Width="108" Height="28" Margin="8,0,0,0" Visibility="Collapsed" Click="Replay_Click" />
                             </StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>

@@ -27,7 +27,7 @@
             <Color x:Key="WarnColor">#FFB74D</Color>
             <Color x:Key="HudColor">#9CCC65</Color>
             <Color x:Key="VideoSurfaceColor">#000000</Color>
-            <Color x:Key="ComboFgColor">#111111</Color>
+            <Color x:Key="ComboFgColor">#EEEEEE</Color>
             <SolidColorBrush x:Key="WindowBackground" Color="{StaticResource WindowBgColor}"/>
             <SolidColorBrush x:Key="ChromeBackground" Color="{StaticResource ChromeBgColor}"/>
             <SolidColorBrush x:Key="PanelBackground" Color="{StaticResource PanelBgColor}"/>
