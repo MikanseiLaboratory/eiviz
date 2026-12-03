@@ -29,7 +29,7 @@ https://github.com/MikanseiLaboratory/eiviz
   - Windowsは`hosts/win32`（C# 14 + WinUI 3 / Windows App SDK）、macOSは`hosts/macos`（Swift 6 + SwiftUI）、Linuxは`hosts/linux`（開発中。Rust、gtk4-rsとVulkanを予定）。
   - 映像合成に関する処理や、操作・表示 に関係しない処理をここにおいてはいけません。headlessモードや分離に影響が出てパフォーマンスが悪化する恐れがある為です。
     - Windows
-      - DX12で実装されています。 将来的にVulkan APIも検討していますが、Linuxサポートの副産物でありメインストリームではありません。
+      - DX12が既定で、設定からVulkanも選択できます。UIへの提示は、DX12では`SwapChainPanel`（composition swapchain）、Vulkanでは子HWNDです。
     - macOS
       - Metalを活用しています。 Windowsと近い形での実装を狙い、UI/UXも出来るだけ同一になるように実装してください。
 - その他

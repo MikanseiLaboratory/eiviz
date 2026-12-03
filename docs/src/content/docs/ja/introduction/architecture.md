@@ -68,6 +68,18 @@ flowchart LR
 
 MixerとUIの間では、リアルタイム描画用のサーフェスを除いてGPUポインタの直接受け渡しは行わず、リソースは整数IDで管理されます。
 
+### ネイティブサーフェスの契約
+
+ホストはMixerが描画する矩形を所有し、ネイティブハンドルを渡します。種別はC ABIで数値として渡します。
+
+| 種別 | ホスト | 提示方式 |
+| --- | --- | --- |
+| 1 | Win32 HWND | そのウィンドウのDXGIスワップチェーン（WindowsのVulkan WSI） |
+| 2 | AppKit NSView | wgpuが`CAMetalLayer`をアタッチ |
+| 3 | WinUI SwapChainPanel | composition swapchain（`CreateSwapChainForComposition` + `SetSwapChain`）。DX12のみ |
+
+Windowsホストは、MixerがDX12のときは`SwapChainPanel`、Vulkanのときは子HWNDへ描画します。ハンドルからwgpuのサーフェスへの変換は`present.rs`の`surface_target()`だけで、設定・フォーマット・present mode・リサイズ・再構築は全OS・全バックエンド共通です。サーフェス生成はホストのUIスレッドで行い（composition panelとAppKit viewの要件）、既存スワップチェーンのリサイズはレンダースレッドで行います。
+
 ## 並行処理とクロック同期
 
 UIスレッド、映像入力スレッド、音声処理、ネットワーク送出はそれぞれ独立したスレッドで動作します。
