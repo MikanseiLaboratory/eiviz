@@ -34,6 +34,13 @@ internal static class ModalHost
         try
         {
             dialog.Activate();
+            // An always-on-top owner would otherwise cover its own dialog: the owner is
+            // disabled while the dialog is up, so the dialog has to follow it into topmost.
+            if (owner?.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { IsAlwaysOnTop: true }
+                && dialog.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter dialogPresenter)
+            {
+                dialogPresenter.IsAlwaysOnTop = true;
+            }
             return await closed.Task;
         }
         finally
