@@ -25,9 +25,13 @@ internal static partial class NativeMethods
 
     public const int WmEraseBkgnd = 0x0014;
     public const int WmSize = 0x0005;
+    public const int WmSetCursor = 0x0020;
+    public const int WmMouseActivate = 0x0021;
     public const int WmLButtonUp = 0x0202;
     public const int WmLButtonDblClk = 0x0203;
-    public const int WmMouseActivate = 0x0021;
+
+    public const int IdcArrow = 32512;
+    public const int SwHide = 0;
 
     public const uint SwpNoZOrder = 0x0004;
     public const uint SwpNoActivate = 0x0010;
@@ -112,6 +116,16 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool IsWindowVisible(nint hwnd);
+
+    [LibraryImport("user32.dll", EntryPoint = "LoadCursorW")]
+    internal static partial nint LoadCursor(nint instance, nint cursorName);
+
+    [LibraryImport("user32.dll")]
+    internal static partial nint SetCursor(nint cursor);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ShowWindow(nint hwnd, int command);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

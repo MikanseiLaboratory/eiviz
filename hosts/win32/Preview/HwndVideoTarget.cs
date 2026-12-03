@@ -20,13 +20,16 @@ internal sealed class HwndVideoTarget : IVideoTarget
     private static readonly Dictionary<nint, HwndVideoTarget> Targets = [];
     private static readonly WndProcDelegate Proc = WindowProc;
     private static nint _instance;
-    private static nint _lastX = -1;
-    private static nint _lastY = -1;
 
     private readonly FrameworkElement _element;
     private readonly Window _window;
     private nint _hwnd;
     private bool _visible = true;
+    private bool _lastVisible;
+    private int _lastX = -1;
+    private int _lastY = -1;
+    private int _lastWidth;
+    private int _lastHeight;
 
     public HwndVideoTarget(FrameworkElement element, Window window)
     {
@@ -73,11 +76,14 @@ internal sealed class HwndVideoTarget : IVideoTarget
         var root = _element.XamlRoot?.Content;
         if (root is null)
             return;
-        if (!_visible || _element.Visibility != Visibility.Visible
-            || _element.ActualWidth < 2 || _element.ActualHeight < 2)
+        var visible = _visible && _element.Visibility == Visibility.Visible
+            && _element.ActualWidth >= 2 && _element.ActualHeight >= 2;
+        if (!visible)
         {
-            NativeMethods.SetWindowPos(_hwnd, 0, 0, 0, 0, 0,
-                NativeMethods.SwpNoZOrder | NativeMethods.SwpNoActivate | NativeMethods.SwpNoOwnerZOrder | NativeMethods.SwpHideWindow);
+            if (!_lastVisible)
+                return;
+            NativeMethods.ShowWindow(_hwnd, NativeMethods.SwHide);
+            _lastVisible = false;
             return;
         }
 
@@ -87,6 +93,11 @@ internal sealed class HwndVideoTarget : IVideoTarget
         var y = (int)Math.Round(origin.Y * scale);
         var width = Math.Max(2, (int)Math.Round(_element.ActualWidth * scale));
         var height = Math.Max(2, (int)Math.Round(_element.ActualHeight * scale));
+        // LayoutUpdated runs on every layout pass. Re-issuing SetWindowPos for an
+        // unchanged rect makes the child repaint and, with a live swapchain, shows up as
+        // flicker; only move it when something actually moved.
+        if (_lastVisible && x == _lastX && y == _lastY && width == _lastWidth && height == _lastHeight)
+            return;
         NativeMethods.SetWindowPos(
             _hwnd,
             HwndTop,
@@ -95,6 +106,11 @@ internal sealed class HwndVideoTarget : IVideoTarget
             width,
             height,
             NativeMethods.SwpNoActivate | NativeMethods.SwpShowWindow);
+        _lastVisible = true;
+        _lastX = x;
+        _lastY = y;
+        _lastWidth = width;
+        _lastHeight = height;
     }
 
     private void OnSizeMessage()
@@ -119,6 +135,14 @@ internal sealed class HwndVideoTarget : IVideoTarget
     {
         if (message == NativeMethods.WmEraseBkgnd)
             return 1;
+        if (message == NativeMethods.WmSetCursor)
+        {
+            // The class cursor is an arrow; set it explicitly so the child never inherits
+            // the parent's cursor (or the app-starting cursor) while the pointer is over a
+            // live swapchain.
+            NativeMethods.SetCursor(NativeMethods.LoadCursor(0, NativeMethods.IdcArrow));
+            return 1;
+        }
         HwndVideoTarget? target = null;
         lock (Targets)
             Targets.TryGetValue(hwnd, out target);
@@ -160,6 +184,7 @@ internal sealed class HwndVideoTarget : IVideoTarget
                     style = NativeMethods.CsOwndc | NativeMethods.CsDblClks,
                     lpfnWndProc = Marshal.GetFunctionPointerForDelegate(Proc),
                     hInstance = instance,
+                    hCursor = NativeMethods.LoadCursor(0, NativeMethods.IdcArrow),
                     hbrBackground = NativeMethods.GetStockObject(NativeMethods.BlackBrush),
                     lpszClassName = className
                 };
