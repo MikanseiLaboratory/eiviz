@@ -790,6 +790,13 @@ extension MixerController {
             if let deviceId = input.pathOrAddress {
                 startCapture(input)
             }
+        case .desktop:
+            // Desktop capture has no macOS backend. A session written on Windows
+            // still loads; the input stays black and the reason is shown once.
+            if !desktopUnsupportedNotified {
+                desktopUnsupportedNotified = true
+                presentInputError(L10n.t("msg.desktopUnsupported"))
+            }
         case .mix:
             if input.mixTargetId != 0 {
                 fail(
