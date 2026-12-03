@@ -1,24 +1,25 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
+using CommunityToolkit.WinUI.Controls;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Eiviz.Host.I18n;
+using Windows.System;
 
 namespace Eiviz.Host;
 
-internal sealed class MissingMediaDialog : Window
+internal sealed class MissingMediaDialog : Window, IModalDialog
 {
     // Read the live document: App.ReplaceDocument swaps the object when the mixer reports a change.
     private Session _session => ((App)Application.Current).Session;
+    private readonly Window? _owner;
     private readonly ListBox _list = new() { Height = 180, Margin = new Thickness(12, 8, 12, 8) };
 
-    public MissingMediaDialog(Session session)
+    public bool? Result { get; set; }
+
+    public MissingMediaDialog(Session session, Window? owner = null)
     {
+        _owner = owner;
         Title = Loc.T("input.missingTitle");
-        HostDialog.Apply(this);
-        Width = 620;
-        Height = 380;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ResizeMode = ResizeMode.NoResize;
         var folder = new Button
         {
             Content = Loc.T("input.relinkFolder"),
@@ -26,7 +27,7 @@ internal sealed class MissingMediaDialog : Window
             Padding = new Thickness(12, 4, 12, 4),
             Margin = new Thickness(0, 0, 8, 0)
         };
-        folder.Click += (_, _) => RelinkFolder();
+        folder.Click += async (_, _) => await RelinkFolderAsync();
         var file = new Button
         {
             Content = Loc.T("input.relinkFile"),
@@ -34,9 +35,15 @@ internal sealed class MissingMediaDialog : Window
             Padding = new Thickness(12, 4, 12, 4),
             Margin = new Thickness(0, 0, 8, 0)
         };
-        file.Click += (_, _) => RelinkSelectedFile();
-        var close = new Button { Content = Loc.T("dialog.ok"), IsDefault = true, Width = 88 };
-        close.Click += (_, _) => DialogResult = true;
+        file.Click += async (_, _) => await RelinkSelectedFileAsync();
+        var close = new Button { Content = Loc.T("dialog.ok"), Width = 88 };
+        // WINUI: WinUI has no IsDefault; an Enter accelerator keeps the WPF behaviour.
+        close.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.Enter });
+        close.Click += (_, _) =>
+        {
+            Result = true;
+            Close();
+        };
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -46,27 +53,32 @@ internal sealed class MissingMediaDialog : Window
         buttons.Children.Add(folder);
         buttons.Children.Add(file);
         buttons.Children.Add(close);
-        var root = new DockPanel();
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        root.Children.Add(buttons);
-        root.Children.Add(new TextBlock
+        var hint = new TextBlock
         {
             Text = Loc.T("input.missingHint"),
             Margin = new Thickness(12, 12, 12, 0),
             TextWrapping = TextWrapping.Wrap
-        });
-        DockPanel.SetDock(root.Children[root.Children.Count - 1], Dock.Top);
+        };
+        var root = new DockPanel();
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        root.Children.Add(buttons);
+        root.Children.Add(hint);
+        DockPanel.SetDock(hint, Dock.Top);
         root.Children.Add(_list);
         Content = root;
-        _list.MouseDoubleClick += OnRowDoubleClick;
+        HostWindows.Init(this);
+        HostDialog.Apply(this);
+        HostWindows.SetClientSize(this, 620, 380);
+        HostWindows.SetResizeMode(this, false);
+        HostWindows.CenterOnOwner(this, owner);
+        // WINUI: Tapped events are raised for the primary pointer only, so the WPF
+        // left-button check is inherent to the event.
+        _list.AddHandler(UIElement.DoubleTappedEvent, new DoubleTappedEventHandler(OnRowDoubleTapped), true);
         Refresh();
     }
 
-    private void OnRowDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton == MouseButton.Left)
-            RelinkSelectedFile();
-    }
+    private void OnRowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e) =>
+        _ = RelinkSelectedFileAsync();
 
     private void Refresh()
     {
@@ -85,21 +97,23 @@ internal sealed class MissingMediaDialog : Window
 
     private InputEntry? SelectedInput() => _list.SelectedItem is Row row ? row.Input : null;
 
-    private void RelinkFolder()
+    private async Task RelinkFolderAsync()
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("input.relinkFolder") };
-        if (dialog.ShowDialog(this) != true)
+        // WINUI: the folder picker has no Title, so the same label becomes the commit text.
+        var folder = await FilePicker.PickFolderAsync(this, Loc.T("input.relinkFolder"));
+        if (folder is null)
             return;
-        SessionStore.RelinkMissingMedia(_session, [dialog.FolderName]);
+        SessionStore.RelinkMissingMedia(_session, [folder]);
         SessionStore.Publish(_session);
         Refresh();
     }
 
-    private void RelinkSelectedFile()
+    private async Task RelinkSelectedFileAsync()
     {
-        if (SelectedInput() is not InputEntry input || Owner is not MainWindow owner)
+        if (SelectedInput() is not InputEntry input || HostWindow() is not { } owner)
             return;
-        var path = owner.PickRelinkFile(input, this);
+        // WINUI: PickRelinkFile is awaited because the WinUI pickers are async.
+        var path = await owner.PickRelinkFile(input, this);
         if (string.IsNullOrEmpty(path))
             return;
         if (!SessionStore.RelinkInput(input, path))
@@ -107,6 +121,9 @@ internal sealed class MissingMediaDialog : Window
         SessionStore.Publish(_session);
         Refresh();
     }
+
+    private MainWindow? HostWindow() =>
+        _owner as MainWindow ?? ((Application.Current as App)?.MainWindow as MainWindow);
 
     private sealed class Row(InputEntry input)
     {

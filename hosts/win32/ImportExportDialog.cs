@@ -1,23 +1,22 @@
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
+using CommunityToolkit.WinUI.Controls;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Eiviz.Host.I18n;
+using Windows.System;
 
 namespace Eiviz.Host;
 
-internal sealed class ImportExportDialog : Window
+internal sealed class ImportExportDialog : Window, IModalDialog
 {
+    public bool? Result { get; set; }
     public string SessionPath { get; private set; } = "";
     public string MediaDirectory { get; private set; } = "";
 
-    public ImportExportDialog(string exportPath)
+    public ImportExportDialog(string exportPath, Window? owner = null)
     {
         Title = Loc.T("chrome.importExport");
-        HostDialog.Apply(this);
-        Width = 560;
-        Height = 240;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ResizeMode = ResizeMode.NoResize;
         var stem = Path.GetFileNameWithoutExtension(exportPath);
         var parent = Path.GetDirectoryName(exportPath) ?? "";
         var sessionBox = new TextBox
@@ -31,32 +30,40 @@ internal sealed class ImportExportDialog : Window
             Margin = new Thickness(12, 4, 12, 8)
         };
         var sessionBrowse = new Button { Content = Loc.T("dialog.browse"), Width = 88, Margin = new Thickness(0, 0, 12, 8) };
-        sessionBrowse.Click += (_, _) =>
+        sessionBrowse.Click += async (_, _) =>
         {
-            var dialog = new Microsoft.Win32.SaveFileDialog
-            {
-                Filter = Loc.T("filter.sessionSave"),
-                FileName = Path.GetFileName(sessionBox.Text)
-            };
-            if (dialog.ShowDialog(this) == true)
-                sessionBox.Text = dialog.FileName;
+            // WINUI: the WPF filter string maps to the extension list the save picker takes.
+            var path = await FilePicker.PickSaveAsync(this, Path.GetFileName(sessionBox.Text), [".eivz"]);
+            if (path is not null)
+                sessionBox.Text = path;
         };
         var mediaBrowse = new Button { Content = Loc.T("dialog.browse"), Width = 88, Margin = new Thickness(0, 0, 12, 8) };
-        mediaBrowse.Click += (_, _) =>
+        mediaBrowse.Click += async (_, _) =>
         {
-            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("chrome.importMedia") };
-            if (dialog.ShowDialog(this) == true)
-                mediaBox.Text = dialog.FolderName;
+            // WINUI: the folder picker has no Title, so the same label becomes the commit text.
+            var folder = await FilePicker.PickFolderAsync(this, Loc.T("chrome.importMedia"));
+            if (folder is not null)
+                mediaBox.Text = folder;
         };
-        var ok = new Button { Content = Loc.T("dialog.ok"), IsDefault = true, Width = 88, Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = Loc.T("dialog.cancel"), IsCancel = true, Width = 88 };
+        var ok = new Button { Content = Loc.T("dialog.ok"), Width = 88, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = Loc.T("dialog.cancel"), Width = 88 };
+        // WINUI: WinUI has no IsDefault/IsCancel; the accelerators and the explicit result
+        // keep the WPF keyboard behaviour.
+        ok.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.Enter });
+        cancel.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.Escape });
         ok.Click += (_, _) =>
         {
             SessionPath = sessionBox.Text.Trim();
             MediaDirectory = mediaBox.Text.Trim();
             if (string.IsNullOrEmpty(SessionPath) || string.IsNullOrEmpty(MediaDirectory))
                 return;
-            DialogResult = true;
+            Result = true;
+            Close();
+        };
+        cancel.Click += (_, _) =>
+        {
+            Result = false;
+            Close();
         };
         var buttons = new StackPanel
         {
@@ -87,5 +94,10 @@ internal sealed class ImportExportDialog : Window
         root.Children.Add(mediaRow);
         root.Children.Add(buttons);
         Content = root;
+        HostWindows.Init(this);
+        HostDialog.Apply(this);
+        HostWindows.SetClientSize(this, 560, 240);
+        HostWindows.SetResizeMode(this, false);
+        HostWindows.CenterOnOwner(this, owner);
     }
 }

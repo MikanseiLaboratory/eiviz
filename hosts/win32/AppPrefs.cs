@@ -54,14 +54,10 @@ internal sealed class AppPrefs
 
     public static AppPrefs Current { get; private set; } = Load();
 
-    public static string StorePath =>
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "eiviz",
-            HostRole.IsRemote ? "remote-prefs.json" : "prefs.json");
+    public static string StorePath => Path.Combine(HostPaths.LocalData, HostRole.IsRemote ? "remote-prefs.json" : "prefs.json");
 
     public static string DefaultMediaDirectory =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "eiviz", "media");
+        Path.Combine(HostPaths.LocalData, "media");
 
     [JsonIgnore]
     public string ResolvedMediaDirectory =>

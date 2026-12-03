@@ -8,7 +8,7 @@ eiviz system architecture. The shape is largely the same across platforms.
 ## Shape
 
 eiviz compositing runs as one mixer process.  
-The video and audio state machine is the mixer (Rust + wgpu). Each OS host talks to it over an internal C ABI. Host code lives in `hosts/win32` (WPF), `hosts/macos` (SwiftUI), `hosts/linux` (in development), and `hosts/headless` (the GUI-less host shared by all three OSes). The shared Rust crates live under `crates/`; `hosts/` contains only executable entry points.
+The video and audio state machine is the mixer (Rust + wgpu). Each OS host talks to it over an internal C ABI. Host code lives in `hosts/win32` (WinUI 3), `hosts/macos` (SwiftUI), `hosts/linux` (in development), and `hosts/headless` (the GUI-less host shared by all three OSes). The shared Rust crates live under `crates/`; `hosts/` contains only executable entry points.
 
 The host owns windows, interaction, and preview surfaces.  
 Compose, audio, I/O, and session data live in the mixer. Keeping that work off the UI is how the stack stays fast and portable.

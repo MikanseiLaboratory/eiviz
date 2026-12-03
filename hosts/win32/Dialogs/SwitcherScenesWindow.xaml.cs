@@ -1,19 +1,26 @@
-using System.Windows;
-using System.Windows.Controls;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Eiviz.Host.I18n;
 
 namespace Eiviz.Host.Dialogs;
 
-public partial class SwitcherScenesWindow : Window
+public sealed partial class SwitcherScenesWindow : Window, IModalDialog
 {
     private readonly MixingUnitEntry _unit;
     // The live document: App.ReplaceDocument swaps the Session object whenever the mixer reports a change, so a window that keeps the instance it was opened with writes its edits back into an outdated copy.
     private Session _session => ((App)Application.Current).Session;
     private bool _suppress;
 
-    public SwitcherScenesWindow(MixingUnitEntry unit, Session session)
+    public SwitcherScenesWindow(Window? owner, MixingUnitEntry unit, Session session)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 360, 420);
+        HostWindows.SetResizeMode(this, resizable: false, minimizable: false);
+        HostWindows.CenterOnOwner(this, owner);
         _unit = unit;
 
         Title = Loc.T("switcher.manageScenes");
@@ -27,6 +34,9 @@ public partial class SwitcherScenesWindow : Window
         _suppress = false;
         FillList();
     }
+
+    /// <summary>WPF's <c>DialogResult</c>; <see cref="ModalHost"/> reports it to the caller.</summary>
+    public bool? Result { get; set; }
 
     private SwitcherSceneFilter SelectedFilter =>
         IncludeBox.IsChecked == true
@@ -57,13 +67,17 @@ public partial class SwitcherScenesWindow : Window
                 Content = scene.Name,
                 Tag = scene.Id,
                 IsChecked = selected,
-                Foreground = System.Windows.Media.Brushes.WhiteSmoke,
+                Foreground = new SolidColorBrush(Colors.WhiteSmoke),
                 Margin = new Thickness(0, 2, 0, 2)
             });
         }
     }
 
-    private void Ok_Click(object sender, RoutedEventArgs e)
+    private void Ok_Click(object sender, RoutedEventArgs e) => Accept();
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Cancel();
+
+    private void Accept()
     {
         _unit.SwitcherSceneFilter = SelectedFilter;
         _unit.SwitcherSceneIds.Clear();
@@ -75,6 +89,13 @@ public partial class SwitcherScenesWindow : Window
                     _unit.SwitcherSceneIds.Add(id);
             }
         }
-        DialogResult = true;
+        Result = true;
+        Close();
+    }
+
+    private void Cancel()
+    {
+        Result = false;
+        Close();
     }
 }

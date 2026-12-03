@@ -1,7 +1,9 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
 
 namespace Eiviz.Host;
 
@@ -10,45 +12,74 @@ internal static class ListReorder
     public static void Attach(ListBox list, Func<int, int, bool> move)
     {
         list.AllowDrop = true;
+        list.CanDrag = true;
         var start = new Point();
         var from = -1;
         var dragging = false;
-        list.PreviewMouseLeftButtonDown += (_, e) =>
+        // WINUI: the ListBoxItem marks the press as handled, so the press is observed with
+        // handledEventsToo to stand in for WPF's PreviewMouseLeftButtonDown.
+        list.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
             if (FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
             {
                 from = -1;
                 return;
             }
-            start = e.GetPosition(list);
+            start = e.GetCurrentPoint(list).Position;
             from = IndexAt(list, start);
             dragging = false;
-        };
-        list.PreviewMouseMove += (_, e) =>
+        }), true);
+        list.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
-            if (from < 0 || e.LeftButton != MouseButtonState.Pressed || dragging)
+            if (from < 0 || dragging)
                 return;
-            var pos = e.GetPosition(list);
-            if (Math.Abs(pos.Y - start.Y) < 6)
+            var point = e.GetCurrentPoint(list);
+            if (!point.Properties.IsLeftButtonPressed)
+                return;
+            if (Math.Abs(point.Position.Y - start.Y) < 6)
                 return;
             dragging = true;
-            DragDrop.DoDragDrop(list, from, DragDropEffects.Move);
-            dragging = false;
-            from = -1;
+            _ = list.StartDragAsync(point);
+        }), true);
+        // WINUI: DataPackage has no typeof(int) format; the source index travels as text.
+        list.DragStarting += (_, e) =>
+        {
+            if (from < 0)
+            {
+                e.Cancel = true;
+                dragging = false;
+                return;
+            }
+            dragging = true;
+            e.Data.SetText(from.ToString());
+            e.Data.RequestedOperation = DataPackageOperation.Move;
         };
         list.DragOver += (_, e) =>
         {
-            e.Effects = DragDropEffects.Move;
+            e.AcceptedOperation = DataPackageOperation.Move;
             e.Handled = true;
         };
-        list.Drop += (_, e) =>
+        list.Drop += async (_, e) =>
         {
-            if (e.Data.GetData(typeof(int)) is not int source)
-                return;
-            var dest = IndexAt(list, e.GetPosition(list));
-            if (dest < 0)
-                dest = list.Items.Count;
-            move(source, dest);
+            var deferral = e.GetDeferral();
+            try
+            {
+                var dest = IndexAt(list, e.GetPosition(list));
+                if (!int.TryParse(await e.DataView.GetTextAsync(), out var source) || source < 0)
+                    return;
+                if (dest < 0)
+                    dest = list.Items.Count;
+                move(source, dest);
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        };
+        list.DropCompleted += (_, _) =>
+        {
+            dragging = false;
+            from = -1;
         };
     }
 
@@ -65,11 +96,16 @@ internal static class ListReorder
 
     private static int IndexAt(ListBox list, Point pos)
     {
-        var hit = list.InputHitTest(pos) as DependencyObject;
-        while (hit is not null && hit is not ListBoxItem)
-            hit = VisualTreeHelper.GetParent(hit);
-        return hit is ListBoxItem item
-            ? list.ItemContainerGenerator.IndexFromContainer(item)
-            : -1;
+        // WINUI: InputHitTest has no WinUI equivalent; the container bounds below the point
+        // give the same row index the WPF hit test resolved to a ListBoxItem.
+        for (var i = 0; i < list.Items.Count; i++)
+        {
+            if (list.ContainerFromIndex(i) is not ListBoxItem container)
+                continue;
+            var origin = container.TransformToVisual(list).TransformPoint(new Point(0, 0));
+            if (pos.Y >= origin.Y && pos.Y < origin.Y + container.ActualHeight)
+                return i;
+        }
+        return -1;
     }
 }

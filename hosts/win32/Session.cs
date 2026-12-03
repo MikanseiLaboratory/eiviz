@@ -1,6 +1,6 @@
+using Microsoft.UI.Xaml;
 using System.IO;
 using System.Text.Json.Nodes;
-using System.Windows;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 
@@ -336,7 +336,7 @@ public sealed class InputEntry
 {
     public ulong Id { get; init; }
     public string Guid { get; set; } = System.Guid.NewGuid().ToString();
-    public required string Name { get; set; }
+    public string Name { get; set; } = "";
     public InputKind Kind { get; set; }
     public string? PathOrAddress { get; set; }
     public float ColorR { get; set; } = 1;
@@ -618,7 +618,7 @@ public sealed class SceneEntry
 {
     public ulong Id { get; set; }
     public string Guid { get; set; } = System.Guid.NewGuid().ToString();
-    public required string Name { get; set; }
+    public string Name { get; set; } = "";
     public ulong MonitorId { get; set; }
     public List<SceneLayer> Layers { get; } = [];
     public List<SceneState> States { get; } = [];
@@ -879,14 +879,14 @@ public sealed class OverlaySlot
 
 public sealed class SceneLayoutPreset
 {
-    public required string Name { get; set; }
+    public string Name { get; set; } = "";
     public List<SceneLayer> Layers { get; set; } = [];
 }
 
 public sealed class MultiviewLayout
 {
     public ulong Id { get; set; }
-    public required string Name { get; set; }
+    public string Name { get; set; } = "";
     public ulong MonitorId { get; set; }
     public ulong PreviewUnitId { get; set; } = 1;
     public ulong ProgramUnitId { get; set; } = 1;
@@ -1001,7 +1001,7 @@ public enum SwitcherSceneFilter
 public sealed class MixingUnitEntry
 {
     public ulong Id { get; set; }
-    public required string Name { get; set; }
+    public string Name { get; set; } = "";
     public uint Width { get; set; } = 1920;
     public uint Height { get; set; } = 1080;
     public uint FpsNum { get; set; } = 60_000;
@@ -1046,7 +1046,7 @@ public sealed class MixingUnitEntry
 public sealed class OutputEntry
 {
     public ulong Id { get; set; }
-    public required string Name { get; set; }
+    public string Name { get; set; } = "";
     public OutputTransport Transport { get; set; } = OutputTransport.Omt;
     public OutputSourceKind SourceKind { get; set; } = OutputSourceKind.MuProgram;
     public ulong SourceId { get; set; }

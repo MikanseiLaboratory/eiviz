@@ -1,9 +1,14 @@
-using System.Windows;
+using Microsoft.UI.Xaml;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 
 namespace Eiviz.Host.Preview;
 
+/// <summary>
+/// Keeps the number of live swapchains inside what the driver tolerates. Applies to DX12
+/// only (the Vulkan WSI path does not hit the same flip-queue limit), exactly as the WPF
+/// host did; the surface type changed but the policy did not.
+/// </summary>
 internal static class FlipBudget
 {
     public const int AutoDefault = 6;
@@ -11,8 +16,8 @@ internal static class FlipBudget
 
     private static uint _limitSetting;
     private static int _ceiling = AutoDefault;
-    private static readonly HashSet<SwapchainHost> Live = [];
-    private static SwapchainHost? _lastAttach;
+    private static readonly HashSet<VideoSurface> Live = [];
+    private static VideoSurface? _lastAttach;
     private static long _attachTick;
     private static ulong _seenLost;
 
@@ -49,7 +54,7 @@ internal static class FlipBudget
         return false;
     }
 
-    public static bool TryBegin(SwapchainHost host)
+    public static bool TryBegin(VideoSurface host)
     {
         if (!OperatingSystem.IsWindows())
             return true;
@@ -63,7 +68,7 @@ internal static class FlipBudget
         return true;
     }
 
-    public static void Cancel(SwapchainHost host)
+    public static void Cancel(VideoSurface host)
     {
         if (!OperatingSystem.IsWindows())
             return;
@@ -72,7 +77,7 @@ internal static class FlipBudget
             _lastAttach = null;
     }
 
-    public static void End(SwapchainHost host)
+    public static void End(VideoSurface host)
     {
         Cancel(host);
     }
@@ -104,10 +109,10 @@ internal static class FlipBudget
 
     private static void ShowRefuse(Window? owner)
     {
-        owner ??= Application.Current?.MainWindow;
+        var text = Loc.T("msg.flipBudget");
         if (owner is null)
-            MessageBox.Show(Loc.T("msg.flipBudget"));
+            HostMessage.Show(text);
         else
-            MessageBox.Show(owner, Loc.T("msg.flipBudget"));
+            HostMessage.Show(owner, text);
     }
 }

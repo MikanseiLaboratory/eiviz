@@ -1,14 +1,22 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Shapes;
-using System.Windows.Threading;
+using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using CommunityToolkit.WinUI.Controls;
+using Windows.System;
 using Eiviz.Host;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 using Eiviz.Host.Preview;
 using MixerRect = Eiviz.Host.Interop.Rect;
+using Color = Windows.UI.Color;
+using Point = Windows.Foundation.Point;
+using WrapPanel = Eiviz.Host.Controls.WrapPanel;
 
 namespace Eiviz.Host.Dialogs;
 
@@ -25,11 +33,11 @@ internal sealed class SceneAnimWindow : Window
         ("Hold", MixerNative.EasingHold)
     ];
 
-    private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x11, 0x11, 0x11));
-    private static readonly Brush Card = new SolidColorBrush(Color.FromRgb(0x24, 0x24, 0x24));
-    private static readonly Brush LiveFill = new SolidColorBrush(Color.FromRgb(0x1E, 0x6B, 0x3A));
-    private static readonly Brush MoveFill = new SolidColorBrush(Color.FromRgb(0x2E, 0x5E, 0x8E));
-    private static readonly Brush WaitFill = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3A));
+    private static readonly Brush Panel = new SolidColorBrush(Color.FromArgb(255, 0x11, 0x11, 0x11));
+    private static readonly Brush Card = new SolidColorBrush(Color.FromArgb(255, 0x24, 0x24, 0x24));
+    private static readonly Brush LiveFill = new SolidColorBrush(Color.FromArgb(255, 0x1E, 0x6B, 0x3A));
+    private static readonly Brush MoveFill = new SolidColorBrush(Color.FromArgb(255, 0x2E, 0x5E, 0x8E));
+    private static readonly Brush WaitFill = new SolidColorBrush(Color.FromArgb(255, 0x3A, 0x3A, 0x3A));
 
     private readonly SceneEntry _scene;
     private readonly bool _persist;
@@ -38,11 +46,11 @@ internal sealed class SceneAnimWindow : Window
     private readonly StackPanel _stateForm = new();
     private readonly StackPanel _sequenceForm = new();
     private readonly Grid _timeline = new() { Height = 28, Margin = new Thickness(0, 4, 0, 2) };
-    private readonly TextBlock _total = new() { FontSize = 11, Foreground = Brushes.Silver };
-    private readonly TextBlock _status = new() { Foreground = Brushes.Goldenrod, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
-    private readonly Canvas _wire = new() { Background = Brushes.Black, ClipToBounds = true };
-    private readonly SwapchainHost? _preview = App.IsRemote ? null : new();
-    private readonly DispatcherTimer _tally;
+    private readonly TextBlock _total = new() { FontSize = 11, Foreground = new SolidColorBrush(Colors.Silver) };
+    private readonly TextBlock _status = new() { Foreground = new SolidColorBrush(Colors.Goldenrod), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly Canvas _wire = new() { Background = new SolidColorBrush(Colors.Black) };
+    private readonly VideoSurface? _preview = App.IsRemote ? null : new();
+    private readonly DispatcherQueueTimer _tally;
     private SceneAnimLive _live = SceneAnimLive.Idle;
     private bool _filling;
     private SceneLayer? _picked;
@@ -57,32 +65,38 @@ internal sealed class SceneAnimWindow : Window
     private float _viewZoom = 0.8f;
     private DateTime _lastShow;
 
-    public SceneAnimWindow(SceneEntry scene, bool persist)
+    public SceneAnimWindow(SceneEntry scene, bool persist, Window? owner)
     {
         _scene = scene;
         _persist = persist;
         Title = Loc.Format("anim.title", scene.Name);
-        Width = 1040;
-        Height = 900;
-        Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A));
-        Foreground = Brushes.White;
-        Content = Build();
-        _tally = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        if (_preview is not null)
+            _preview.OwnerWindow = this;
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 1040, 900);
+        var root = Build();
+        Content = root;
+        HostWindows.Init(this);
+        // WINUI: WinUI's DispatcherTimer lives on the dispatcher queue.
+        _tally = DispatcherQueue.CreateTimer();
+        _tally.Interval = TimeSpan.FromMilliseconds(200);
+        _tally.IsRepeating = true;
         _tally.Tick += (_, _) => PaintTally();
-        Loaded += (_, _) =>
+        // WINUI: WinUI's Window has no Loaded event, so the root element reports it.
+        root.Loaded += (_, _) =>
         {
             _scene.AssignLayerIds();
             var (width, height) = ProjectSize();
             _wire.Width = width;
             _wire.Height = height;
+            ClipWire();
             Reload();
             _tally.Start();
             if (_preview is not null && Application.Current is App app)
             {
                 var monitorId = app.Session.NextMonitorId++;
-                Dispatcher.BeginInvoke(
-                    () => _preview.RetargetMonitor(monitorId, _scene.GpuId),
-                    DispatcherPriority.Loaded);
+                var preview = _preview;
+                DispatcherQueue.TryEnqueue(() => preview.RetargetMonitor(monitorId, _scene.GpuId));
             }
         };
         Closed += (_, _) =>
@@ -94,9 +108,10 @@ internal sealed class SceneAnimWindow : Window
         };
     }
 
-    private UIElement Build()
+    private FrameworkElement Build()
     {
-        var root = new DockPanel { Margin = new Thickness(12) };
+        // WINUI: the content root carries the window background; Window has none.
+        var root = new DockPanel { Margin = new Thickness(12), Background = ThemeLookup.Brush("WindowBackground") };
         root.Children.Add(_status);
         DockPanel.SetDock(_status, Dock.Bottom);
         var stage = BuildStage();
@@ -110,7 +125,7 @@ internal sealed class SceneAnimWindow : Window
         var divider = new Border
         {
             Width = 1,
-            Background = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x55)),
+            Background = new SolidColorBrush(Color.FromArgb(255, 0x55, 0x55, 0x55)),
             HorizontalAlignment = HorizontalAlignment.Center
         };
         Grid.SetColumn(divider, 1);
@@ -127,7 +142,7 @@ internal sealed class SceneAnimWindow : Window
     private static DockPanel Column(string title, string help, ListBox list, Panel buttons, Panel form)
     {
         list.Background = Panel;
-        list.Foreground = Brushes.White;
+        list.Foreground = new SolidColorBrush(Colors.White);
         list.Height = 150;
         list.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         var dock = new DockPanel();
@@ -139,7 +154,7 @@ internal sealed class SceneAnimWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Margin = new Thickness(0, 6, 0, 0)
         };
-        foreach (var top in new UIElement[] { heading, note, list, buttons })
+        foreach (var top in new FrameworkElement[] { heading, note, list, buttons })
         {
             DockPanel.SetDock(top, Dock.Top);
             dock.Children.Add(top);
@@ -233,7 +248,15 @@ internal sealed class SceneAnimWindow : Window
         DockPanel.SetDock(tools, Dock.Right);
         row.Children.Add(tools);
         row.Children.Add(TwoLines(title, detail));
-        return new ListBoxItem { Content = row, Foreground = Brushes.White, Padding = new Thickness(6, 3, 6, 3) };
+        // WINUI: the rows are ListBoxItems this window creates, so the stretch has to be
+        // on the container itself; ListBox.HorizontalContentAlignment does not reach it.
+        return new ListBoxItem
+        {
+            Content = row,
+            Foreground = new SolidColorBrush(Colors.White),
+            Padding = new Thickness(6, 3, 6, 3),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
     }
 
     private void MoveState(int index, int delta) => Move(_scene.States, index, delta);
@@ -254,7 +277,7 @@ internal sealed class SceneAnimWindow : Window
     {
         var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         lines.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        lines.Children.Add(new TextBlock { Text = detail, FontSize = 11, Foreground = Brushes.Silver });
+        lines.Children.Add(new TextBlock { Text = detail, FontSize = 11, Foreground = new SolidColorBrush(Colors.Silver) });
         return lines;
     }
 
@@ -370,7 +393,7 @@ internal sealed class SceneAnimWindow : Window
         };
         DockPanel.SetDock(badge, Dock.Left);
         head.Children.Add(badge);
-        var moveTo = new TextBlock { Text = Loc.T("anim.moveTo"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0), Foreground = Brushes.Silver };
+        var moveTo = new TextBlock { Text = Loc.T("anim.moveTo"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0), Foreground = new SolidColorBrush(Colors.Silver) };
         DockPanel.SetDock(moveTo, Dock.Left);
         head.Children.Add(moveTo);
         var pick = new ComboBox { MinWidth = 160, Margin = new Thickness(0, 0, 8, 0) };
@@ -392,7 +415,7 @@ internal sealed class SceneAnimWindow : Window
         {
             Content = Loc.Format("anim.useStateTiming", target is null ? "-" : MotionSummary(target.Enter)),
             IsChecked = step.Motion is null,
-            Foreground = Brushes.White,
+            Foreground = new SolidColorBrush(Colors.White),
             Margin = new Thickness(28, 6, 0, 0)
         };
         inherit.Checked += (_, _) => { step.Motion = null; StepsChanged(); };
@@ -412,7 +435,7 @@ internal sealed class SceneAnimWindow : Window
 
         var wait = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(28, 6, 0, 0) };
         wait.Children.Add(new TextBlock { Text = Loc.T("anim.thenWait"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
-        var waitSeconds = new TextBlock { Text = Seconds(step.HoldFrames), Foreground = Brushes.Silver, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        var waitSeconds = new TextBlock { Text = Seconds(step.HoldFrames), Foreground = new SolidColorBrush(Colors.Silver), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
         wait.Children.Add(NumberBox(step.HoldFrames, 0, value =>
         {
             step.HoldFrames = value;
@@ -455,7 +478,7 @@ internal sealed class SceneAnimWindow : Window
             // Without a Replay channel there is nothing to cue, so the action
             // cannot be turned on at all.
             IsEnabled = channels.Count > 0,
-            Foreground = Brushes.White,
+            Foreground = new SolidColorBrush(Colors.White),
             VerticalAlignment = VerticalAlignment.Center
         };
         enable.Checked += (_, _) =>
@@ -544,7 +567,7 @@ internal sealed class SceneAnimWindow : Window
             Content = Loc.T("anim.replayPlay"),
             IsChecked = step.Replay?.Play == true,
             IsEnabled = active,
-            Foreground = Brushes.White,
+            Foreground = new SolidColorBrush(Colors.White),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0)
         };
@@ -602,10 +625,9 @@ internal sealed class SceneAnimWindow : Window
         var segment = new Border
         {
             Background = fill,
-            BorderBrush = Brushes.Black,
+            BorderBrush = new SolidColorBrush(Colors.Black),
             BorderThickness = new Thickness(0, 0, 1, 0),
             Tag = (step, wait),
-            ToolTip = $"{label} — {frames} {Loc.T("anim.frames")} ({Seconds(frames)})",
             Child = new TextBlock
             {
                 Text = label,
@@ -615,6 +637,8 @@ internal sealed class SceneAnimWindow : Window
                 TextTrimming = TextTrimming.CharacterEllipsis
             }
         };
+        // WINUI: WinUI exposes the tool tip through ToolTipService.
+        ToolTipService.SetToolTip(segment, $"{label} — {frames} {Loc.T("anim.frames")} ({Seconds(frames)})");
         Grid.SetColumn(segment, column);
         _timeline.Children.Add(segment);
         column++;
@@ -674,7 +698,7 @@ internal sealed class SceneAnimWindow : Window
         var panel = new StackPanel();
         panel.Children.Add(Label(Loc.T("anim.moveTime")));
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var seconds = new TextBlock { Text = Seconds(motion.DurationFrames), Foreground = Brushes.Silver, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        var seconds = new TextBlock { Text = Seconds(motion.DurationFrames), Foreground = new SolidColorBrush(Colors.Silver), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
         row.Children.Add(NumberBox(Math.Max(1, motion.DurationFrames), 1, value =>
         {
             motion.DurationFrames = value;
@@ -764,7 +788,7 @@ internal sealed class SceneAnimWindow : Window
             }
         }
         box.LostFocus += (_, _) => Commit();
-        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
+        box.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) Commit(); };
         return box;
     }
 
@@ -788,7 +812,7 @@ internal sealed class SceneAnimWindow : Window
             }
         }
         box.LostFocus += (_, _) => Commit();
-        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Commit(); };
+        box.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) Commit(); };
         return box;
     }
 
@@ -974,9 +998,9 @@ internal sealed class SceneAnimWindow : Window
         _live = SceneAnimPlayback.Read(_scene);
         var lit = _live.MovingState ?? _live.ShownState;
         foreach (ListBoxItem item in _states.Items)
-            item.Background = item.Tag is ulong id && lit == id ? LiveFill : Brushes.Transparent;
+            item.Background = item.Tag is ulong id && lit == id ? LiveFill : new SolidColorBrush(Colors.Transparent);
         foreach (ListBoxItem item in _sequences.Items)
-            item.Background = item.Tag is ulong id && _live.SequenceId == id ? LiveFill : Brushes.Transparent;
+            item.Background = item.Tag is ulong id && _live.SequenceId == id ? LiveFill : new SolidColorBrush(Colors.Transparent);
         PaintTimeline();
     }
 
@@ -1003,31 +1027,35 @@ internal sealed class SceneAnimWindow : Window
         return Loc.Format("anim.seconds", frames / Math.Max(1.0, fps));
     }
 
-    private UIElement BuildStage()
+    private FrameworkElement BuildStage()
     {
-        _wire.MouseLeftButtonDown += WireDown;
-        _wire.MouseMove += WireMove;
-        _wire.MouseLeftButtonUp += WireUp;
-        _wire.PreviewMouseWheel += WireWheel;
+        _wire.PointerPressed += WireDown;
+        _wire.PointerMoved += WireMove;
+        _wire.PointerReleased += WireUp;
+        _wire.PointerWheelChanged += WireWheel;
         var (width, height) = ProjectSize();
         _wire.Width = width;
         _wire.Height = height;
+        ClipWire();
         var view = new Viewbox
         {
             Stretch = Stretch.Uniform,
             Child = _wire,
             Margin = new Thickness(0, 0, 8, 0)
         };
-        var zoomOut = new Button { Content = "−", Width = 26, Height = 26, Tag = "-", ToolTip = Loc.T("editor.viewZoomHelp") };
+        var zoomOut = new Button { Content = "−", Width = 26, Height = 26, MinHeight = 0, Tag = "-" };
         var zoomIn = new Button
         {
             Content = "+",
             Width = 26,
             Height = 26,
+            MinHeight = 0,
             Margin = new Thickness(4, 0, 0, 0),
-            Tag = "+",
-            ToolTip = Loc.T("editor.viewZoomHelp")
+            Tag = "+"
         };
+        // WINUI: WinUI exposes the tool tip through ToolTipService.
+        ToolTipService.SetToolTip(zoomOut, Loc.T("editor.viewZoomHelp"));
+        ToolTipService.SetToolTip(zoomIn, Loc.T("editor.viewZoomHelp"));
         zoomOut.Click += ViewZoom_Click;
         zoomIn.Click += ViewZoom_Click;
         var zoomBar = new StackPanel
@@ -1048,20 +1076,29 @@ internal sealed class SceneAnimWindow : Window
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(360) });
             _preview.IsMonitor = true;
+            // WINUI: AspectBox is a Panel in WinUI, so its child is added to Children.
             var aspect = new AspectBox
             {
                 RatioWidth = width,
                 RatioHeight = height,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = _preview
+                VerticalAlignment = VerticalAlignment.Center
             };
+            aspect.Children.Add(_preview);
             Grid.SetColumn(aspect, 1);
             grid.Children.Add(aspect);
         }
         grid.Children.Add(stage);
         return grid;
     }
+
+    // WINUI: WinUI has no ClipToBounds, so the wireframe canvas clips its children with a
+    // rectangle of its own size, as the WPF canvas did.
+    private void ClipWire() =>
+        _wire.Clip = new RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(0, 0, _wire.Width, _wire.Height)
+        };
 
     private double MapX(float scene) => (scene * _viewZoom + (1 - _viewZoom) / 2) * _wire.Width;
 
@@ -1084,9 +1121,10 @@ internal sealed class SceneAnimWindow : Window
         DrawWire();
     }
 
-    private void WireWheel(object sender, MouseWheelEventArgs e)
+    private void WireWheel(object sender, PointerRoutedEventArgs e)
     {
-        _viewZoom = Math.Clamp(_viewZoom + (e.Delta > 0 ? 0.1f : -0.1f), 0.5f, 1f);
+        var delta = e.GetCurrentPoint(_wire).Properties.MouseWheelDelta;
+        _viewZoom = Math.Clamp(_viewZoom + (delta > 0 ? 0.1f : -0.1f), 0.5f, 1f);
         DrawWire();
         e.Handled = true;
     }
@@ -1134,8 +1172,8 @@ internal sealed class SceneAnimWindow : Window
         {
             Width = Math.Max(8, MapW(1)),
             Height = Math.Max(8, MapH(1)),
-            Fill = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x14)),
-            Stroke = new SolidColorBrush(Color.FromRgb(0x66, 0x66, 0x66)),
+            Fill = new SolidColorBrush(Color.FromArgb(255, 0x14, 0x14, 0x14)),
+            Stroke = new SolidColorBrush(Color.FromArgb(255, 0x66, 0x66, 0x66)),
             StrokeThickness = 1,
             IsHitTestVisible = false
         };
@@ -1187,10 +1225,10 @@ internal sealed class SceneAnimWindow : Window
         {
             Width = Math.Max(8, width),
             Height = Math.Max(8, height),
-            Stroke = new SolidColorBrush(Color.FromRgb(0xFF, 0xE0, 0x82)),
+            Stroke = new SolidColorBrush(Color.FromArgb(255, 0xFF, 0xE0, 0x82)),
             StrokeThickness = 3,
             StrokeDashArray = new DoubleCollection { 8, 4 },
-            Fill = Brushes.Transparent,
+            Fill = new SolidColorBrush(Colors.Transparent),
             IsHitTestVisible = false
         };
         Canvas.SetLeft(frame, left);
@@ -1200,7 +1238,7 @@ internal sealed class SceneAnimWindow : Window
         {
             Width = 16,
             Height = 16,
-            Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xE0, 0x82)),
+            Fill = new SolidColorBrush(Color.FromArgb(255, 0xFF, 0xE0, 0x82)),
             IsHitTestVisible = false
         };
         Canvas.SetLeft(zoomHandle, left + width - 16);
@@ -1212,32 +1250,37 @@ internal sealed class SceneAnimWindow : Window
     {
         Color[] colors =
         [
-            Color.FromRgb(0xE8, 0x77, 0x22),
-            Color.FromRgb(0x42, 0xA5, 0xF5),
-            Color.FromRgb(0x66, 0xBB, 0x6A),
-            Color.FromRgb(0xAB, 0x47, 0xBC),
-            Color.FromRgb(0xEF, 0x53, 0x50)
+            Color.FromArgb(255, 0xE8, 0x77, 0x22),
+            Color.FromArgb(255, 0x42, 0xA5, 0xF5),
+            Color.FromArgb(255, 0x66, 0xBB, 0x6A),
+            Color.FromArgb(255, 0xAB, 0x47, 0xBC),
+            Color.FromArgb(255, 0xEF, 0x53, 0x50)
         ];
         return colors[index % colors.Length];
     }
 
-    private void WireDown(object sender, MouseButtonEventArgs e)
+    private void WireDown(object sender, PointerRoutedEventArgs e)
     {
         var state = SelectedState();
         if (state is null)
             return;
-        var pos = e.GetPosition(_wire);
+        // WINUI: PointerPressed also reports the right button; the WPF handler was
+        // left-button only.
+        var point = e.GetCurrentPoint(_wire);
+        if (!point.Properties.IsLeftButtonPressed)
+            return;
+        var pos = point.Position;
         _snapX = null;
         _snapY = null;
         if (OnLayerHandle(state, pos))
         {
             _sizing = true;
-            _wire.CaptureMouse();
+            _wire.CapturePointer(e.Pointer);
             return;
         }
         if (BeginCamera(state, pos))
         {
-            _wire.CaptureMouse();
+            _wire.CapturePointer(e.Pointer);
             return;
         }
         _picked = HitPose(state, pos);
@@ -1247,19 +1290,20 @@ internal sealed class SceneAnimWindow : Window
             var geom = EnsureGeom(state, _picked);
             _grabX = UnmapX(pos.X) - geom.X;
             _grabY = UnmapY(pos.Y) - geom.Y;
-            _wire.CaptureMouse();
+            _wire.CapturePointer(e.Pointer);
         }
         DrawWire();
     }
 
-    private void WireMove(object sender, MouseEventArgs e)
+    private void WireMove(object sender, PointerRoutedEventArgs e)
     {
-        if (e.LeftButton != MouseButtonState.Pressed)
+        var point = e.GetCurrentPoint(_wire);
+        if (!point.Properties.IsLeftButtonPressed)
             return;
         var state = SelectedState();
         if (state is null)
             return;
-        var pos = e.GetPosition(_wire);
+        var pos = point.Position;
         if (_zooming || _panning)
         {
             MovePoseCamera(state, pos);
@@ -1321,7 +1365,7 @@ internal sealed class SceneAnimWindow : Window
             return new SceneSnap.Box(geom.X, geom.Y, geom.Width, geom.Height, layer.Hidden, layer == self);
         }).ToList();
 
-    private void WireUp(object sender, MouseButtonEventArgs e)
+    private void WireUp(object sender, PointerRoutedEventArgs e)
     {
         var edited = _moving || _sizing || _panning || _zooming;
         _moving = false;
@@ -1330,7 +1374,7 @@ internal sealed class SceneAnimWindow : Window
         _zooming = false;
         _snapX = null;
         _snapY = null;
-        _wire.ReleaseMouseCapture();
+        _wire.ReleasePointerCapture(e.Pointer);
         if (!edited)
             return;
         if (Remote)
@@ -1477,21 +1521,24 @@ internal sealed class SceneAnimWindow : Window
 
     private static Button Button(string label, RoutedEventHandler click)
     {
-        var button = new Button { Content = label, Height = 26, Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(8, 0, 8, 0) };
+        // WINUI: WinUI's default button minimum is 32px; WPF's 26px height is kept visible.
+        var button = new Button { Content = label, Height = 26, MinHeight = 0, Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(8, 0, 8, 0) };
         button.Click += click;
         return button;
     }
 
     private static Button SmallButton(string label, RoutedEventHandler click)
     {
-        var button = new Button { Content = label, Height = 22, MinWidth = 32, Padding = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        var button = new Button { Content = label, Height = 22, MinHeight = 0, MinWidth = 32, Padding = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
         button.Click += click;
         return button;
     }
 
     private static Button IconButton(string label, string tip, bool enabled, Action click)
     {
-        var button = new Button { Content = label, Width = 24, Height = 22, Margin = new Thickness(2, 0, 0, 0), ToolTip = tip, IsEnabled = enabled };
+        var button = new Button { Content = label, Width = 24, Height = 22, MinHeight = 0, Margin = new Thickness(2, 0, 0, 0), IsEnabled = enabled };
+        // WINUI: WinUI exposes the tool tip through ToolTipService.
+        ToolTipService.SetToolTip(button, tip);
         button.Click += (_, _) => click();
         return button;
     }
@@ -1500,7 +1547,7 @@ internal sealed class SceneAnimWindow : Window
     {
         Text = text,
         FontSize = 11,
-        Foreground = Brushes.Silver,
+        Foreground = new SolidColorBrush(Colors.Silver),
         Margin = new Thickness(0, 8, 0, 2)
     };
 
@@ -1508,7 +1555,7 @@ internal sealed class SceneAnimWindow : Window
     {
         Text = text,
         FontSize = 11,
-        Foreground = Brushes.Silver,
+        Foreground = new SolidColorBrush(Colors.Silver),
         TextWrapping = TextWrapping.Wrap,
         Margin = new Thickness(0, 2, 0, 6)
     };

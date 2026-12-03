@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using System.Windows;
+using Microsoft.UI.Xaml;
 
 namespace Eiviz.Host.Dialogs;
 

@@ -1,13 +1,13 @@
+using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Data;
-using System.Windows.Input;
-using System.Windows.Threading;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Eiviz.Host.Dialogs;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
@@ -32,8 +32,8 @@ public partial class MainWindow : Window
     private readonly Dictionary<ulong, SwitcherWindow> _switchers = [];
     private readonly HashSet<int> _transitionExpanded = [];
     private readonly Dictionary<int, TransitionGroup> _kindMenuGroup = [];
-    private readonly DispatcherTimer _meterTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
-    private readonly DispatcherTimer _tbarTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly DispatcherQueueTimer _meterTimer;
+    private readonly DispatcherQueueTimer _tbarTimer;
     private readonly Dictionary<ulong, MeterStrip> _meters = [];
     private readonly Dictionary<ulong, OverlayStrip> _streamStrips = [];
     private readonly Dictionary<ulong, DateTime> _streamDownSince = [];
@@ -50,7 +50,6 @@ public partial class MainWindow : Window
     private bool _fatalHandled;
     private ListFilter _inputFilter = ListFilter.All;
     private ListFilter _sceneFilter = ListFilter.All;
-    private ICollectionView? _inputView;
     private Session _session => ((App)Application.Current).Session;
 
     internal void ApplyEditionTitle()
@@ -82,6 +81,17 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetClientSize(this, 1680, 980);
+        PreviewHost.OutputKind = MixerNative.OutputPreview;
+        PreviewHost.OwnerWindow = this;
+        ProgramHost.OwnerWindow = this;
+        MainMultiviewHost.OwnerWindow = this;
+        _meterTimer = DispatcherQueue.CreateTimer();
+        _meterTimer.Interval = TimeSpan.FromMilliseconds(50);
+        _tbarTimer = DispatcherQueue.CreateTimer();
+        _tbarTimer.Interval = TimeSpan.FromMilliseconds(16);
+
         ApplyEditionTitle();
         ApplyRemoteChrome();
         BindInputList();
@@ -110,7 +120,7 @@ public partial class MainWindow : Window
             SyncTBarsFromMixer();
         };
         _tbarTimer.Start();
-        Loaded += (_, _) => PromptMissingMedia();
+        WindowRoot.Loaded += (_, _) => _ = PromptMissingMedia();
         Closed += (_, _) =>
         {
             _tbarTimer.Stop();
@@ -118,12 +128,17 @@ public partial class MainWindow : Window
             _resources.Dispose();
             if (HostRole.IsRemote)
                 RemoteVideoCatalog.Updated -= OnRemoteVideoCatalogUpdated;
-            if (!ReferenceEquals(Application.Current?.MainWindow, this))
+            if (!ReferenceEquals((Application.Current as App)?.MainWindow, this))
                 return;
             CloseOwnedSurfaces();
         };
-        SceneScroll.ScrollChanged += (_, _) => ApplySceneTileThumbs();
-        Loaded += (_, _) =>
+        AppWindow.Closing += (_, e) =>
+        {
+            if (OnAirLock.ShouldCancelClose())
+                e.Cancel = true;
+        };
+        SceneScroll.ViewChanged += (_, _) => ApplySceneTileThumbs();
+        WindowRoot.Loaded += (_, _) =>
         {
             ApplyBusColors();
             ApplyAspect();
@@ -167,15 +182,8 @@ public partial class MainWindow : Window
     {
         if (!OnAirLock.Active)
             return false;
-        MessageBox.Show(this, Loc.T("msg.onAirLock"), Loc.T("chrome.onAirLock"));
+        HostMessage.Show(this, Loc.T("msg.onAirLock"), Loc.T("chrome.onAirLock"));
         return true;
-    }
-
-    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
-    {
-        if (OnAirLock.BlockClosing(e))
-            return;
-        base.OnClosing(e);
     }
 
     internal void ReloadFromSession()
@@ -354,13 +362,14 @@ public partial class MainWindow : Window
         BindMainVideo();
     }
 
-    private void Connect_Click(object sender, RoutedEventArgs e)
+    private async void Connect_Click(object sender, RoutedEventArgs e)
     {
         var url = AppPrefs.Current.RemoteUrl;
         var token = CredentialStore.Load(url);
-        if (!ConnectWindow.TryPrompt(this, url, token, out var nextUrl, out var nextToken))
+        var (ok, nextUrl, nextToken) = await ConnectWindow.TryPromptAsync(this, url, token);
+        if (!ok)
             return;
-        _ = ConnectTo(nextUrl, nextToken);
+        await ConnectTo(nextUrl, nextToken);
     }
 
     private void Disconnect_Click(object sender, RoutedEventArgs e)
@@ -397,7 +406,7 @@ public partial class MainWindow : Window
         }
         if (!ok)
         {
-            MessageBox.Show(this, error, Loc.T("msg.remoteConnectFailed"));
+            HostMessage.Show(this, error, Loc.T("msg.remoteConnectFailed"));
             RefreshStatusBar();
             return;
         }
@@ -445,7 +454,7 @@ public partial class MainWindow : Window
         RefreshStatusBar();
     }
 
-    internal void BindPreviewProgramSurfaces(SwapchainHost preview, SwapchainHost program, ulong unitId)
+    internal void BindPreviewProgramSurfaces(VideoSurface preview, VideoSurface program, ulong unitId)
     {
         if (Application.Current is App app)
             app.Backend.BindPreviewProgram(preview, program, unitId);
@@ -489,13 +498,11 @@ public partial class MainWindow : Window
         return _resources.Warning() ?? "";
     }
 
-
     private MixingUnitEntry SelectedUnit =>
         UnitBox.SelectedItem as MixingUnitEntry ?? _session.Units[0];
 
     private uint SceneWidth => SelectedUnit.Width;
     private uint SceneHeight => SelectedUnit.Height;
-
 }
 
 internal sealed record VideoLayoutItem(bool Multiview, string Label)

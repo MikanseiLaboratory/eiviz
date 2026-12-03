@@ -1,5 +1,5 @@
 using System;
-using System.Windows;
+using Microsoft.UI.Xaml;
 using System.Collections.Generic;
 using Eiviz.Host.Interop;
 using Rect = Eiviz.Host.Interop.Rect;

@@ -1,6 +1,7 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Preview;
 
@@ -18,18 +19,11 @@ internal sealed class AudioInputWindow : Window
     public event Action<MeterStrip>? ListenRequested;
     public event Action<ulong, ulong>? FollowCleared;
 
-    public AudioInputWindow(InputEntry input, IReadOnlyList<MixingUnitEntry> units)
+    public AudioInputWindow(InputEntry input, IReadOnlyList<MixingUnitEntry> units, Window? owner = null)
     {
         _input = input;
         _units = units;
         Title = Loc.Format("audio.inputTitle", input.ListLabel);
-        Width = 420;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        Background = new SolidColorBrush(Color.FromRgb(0x11, 0x11, 0x11));
-        Foreground = new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xEE));
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
 
         _pre = new MeterStrip(
             MeterKind.Input, input.Id, Loc.T("audio.pre"), input.Gain, input.Mute,
@@ -53,11 +47,23 @@ internal sealed class AudioInputWindow : Window
         };
         row.Children.Add(_pre);
         row.Children.Add(_post);
+        // WINUI: the WPF window carried Background/Foreground itself; a WinUI Window has
+        // neither, so the dialog colour moves to the content root.
         Content = new Border
         {
+            Background = new SolidColorBrush(Color.FromArgb(255, 0x11, 0x11, 0x11)),
             Padding = new Thickness(12, 10, 2, 10),
             Child = row
         };
+        // WINUI: WPF had Width = 420 with SizeToContent = Height. Both strips have a fixed
+        // height, so the client size is pinned instead of measured before their templates
+        // have been applied. Init runs after Content so the theme reaches the root element.
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetResizeMode(this, false);
+        HostWindows.SetShowInTaskbar(this, false);
+        HostWindows.SetClientSize(this, 420, 240);
+        HostWindows.CenterOnOwner(this, owner);
     }
 
     public void SetPeaks(float left, float right)

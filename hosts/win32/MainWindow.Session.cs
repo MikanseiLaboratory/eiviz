@@ -3,12 +3,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Data;
-using System.Windows.Input;
-using System.Windows.Threading;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Eiviz.Host.Dialogs;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
@@ -44,7 +43,8 @@ public partial class MainWindow
         // and an operator moving the switcher over the deck is a normal thing to do.
         _replayWindow = new ReplayWindow(_session, this);
         _replayWindow.Closed += (_, _) => _replayWindow = null;
-        _replayWindow.Show();
+        // WINUI: WinUI windows are shown with Activate instead of Show.
+        _replayWindow.Activate();
     }
 
     /// <summary>
@@ -65,9 +65,10 @@ public partial class MainWindow
         }
         try
         {
-            _replaySettingsWindow = new ReplaySettingsWindow(_session) { Owner = this };
+            _replaySettingsWindow = new ReplaySettingsWindow(_session, this);
             _replaySettingsWindow.Closed += (_, _) => _replaySettingsWindow = null;
-            _replaySettingsWindow.Show();
+            // WINUI: WinUI windows are shown with Activate instead of Show.
+            _replaySettingsWindow.Activate();
         }
         catch (Exception error)
         {
@@ -93,9 +94,9 @@ public partial class MainWindow
     {
         if (_uploadingMedia)
             return;
-        var dialog = new AddInputWindow { Owner = this };
+        var dialog = new AddInputWindow(this);
         dialog.BindTags(_session);
-        if (dialog.ShowDialog() != true)
+        if (await ModalHost.ShowAsync(this, dialog) != true)
             return;
         if (dialog.Kind is not (InputKind.Color or InputKind.Bars or InputKind.Mix or InputKind.Audio or InputKind.Replay) && dialog.ResultPath is null)
             return;
@@ -104,7 +105,7 @@ public partial class MainWindow
             : _session.NextInputId++;
         if (dialog.Kind == InputKind.Replay && _session.Inputs.Any(item => item.Id == id))
         {
-            MessageBox.Show(this, Loc.T("replay.channelsFull"), Loc.T("msg.addInput"));
+            HostMessage.Show(this, Loc.T("replay.channelsFull"), Loc.T("msg.addInput"));
             return;
         }
         // The plan caps channels as well as angles. The core would refuse the
@@ -114,7 +115,7 @@ public partial class MainWindow
             && channelLimit != uint.MaxValue
             && _session.Inputs.Count(item => item.Kind == InputKind.Replay) >= channelLimit)
         {
-            MessageBox.Show(
+            HostMessage.Show(
                 this,
                 Loc.Format("replay.planLimits", angleLimit, channelLimit),
                 Loc.T("msg.addInput"));
@@ -138,7 +139,7 @@ public partial class MainWindow
                 (bool Ok, string Error) upload;
                 try
                 {
-                    Mouse.OverrideCursor = Cursors.Wait;
+                    // WINUI: WinUI 3 has no Mouse.OverrideCursor, so the wait cursor is dropped.
                     upload = await backend.UploadMediaAsync(
                         dialog.ResultPath!,
                         dialog.Kind == InputKind.Still ? "still" : "video",
@@ -148,12 +149,11 @@ public partial class MainWindow
                 }
                 finally
                 {
-                    Mouse.OverrideCursor = null;
                     _uploadingMedia = false;
                 }
                 if (!upload.Ok)
                 {
-                    MessageBox.Show(this, upload.Error, Loc.T("msg.addInput"));
+                    HostMessage.Show(this, upload.Error, Loc.T("msg.addInput"));
                     return;
                 }
                 RefreshInputList();
@@ -179,7 +179,7 @@ public partial class MainWindow
                 MixerNative.FlushAudio(input.Id);
             }
             RefreshInputList();
-            MessageBox.Show(this, ex.Message, Loc.T("msg.addInput"));
+            HostMessage.Show(this, ex.Message, Loc.T("msg.addInput"));
             return;
         }
         AudioGraphSync.SetInput(input.Id, input.AudioUnits, 1, false);
@@ -187,19 +187,19 @@ public partial class MainWindow
         RebuildMeters();
     }
 
-    private void InputList_DoubleClick(object sender, MouseButtonEventArgs e) => EditInput_Click(sender, e);
+    private void InputList_DoubleClick(object sender, DoubleTappedRoutedEventArgs e) => EditInput_Click(sender, e);
 
-    private void EditInput_Click(object sender, RoutedEventArgs e)
+    private async void EditInput_Click(object sender, RoutedEventArgs e)
     {
         if (InputList.SelectedItem is not InputEntry input)
         {
-            MessageBox.Show(this, Loc.T("msg.selectInputEdit"));
+            HostMessage.Show(this, Loc.T("msg.selectInputEdit"));
             return;
         }
-        var dialog = new AddInputWindow { Owner = this };
+        var dialog = new AddInputWindow(this);
         dialog.BindTags(_session, input.Tags);
         dialog.Load(input);
-        if (dialog.ShowDialog() != true)
+        if (await ModalHost.ShowAsync(this, dialog) != true)
             return;
         if (dialog.Kind is not (InputKind.Color or InputKind.Bars or InputKind.Mix or InputKind.Audio) && dialog.ResultPath is null)
             return;
@@ -209,7 +209,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, Loc.T("msg.editInput"));
+            HostMessage.Show(this, ex.Message, Loc.T("msg.editInput"));
             return;
         }
         RefreshInputList();
@@ -224,12 +224,12 @@ public partial class MainWindow
     {
         if (App.IsRemote)
         {
-            MessageBox.Show(this, Loc.T("msg.remoteNoInputPreview"), Loc.T("chrome.previewInput"));
+            HostMessage.Show(this, Loc.T("msg.remoteNoInputPreview"), Loc.T("chrome.previewInput"));
             return;
         }
         if (InputList.SelectedItem is not InputEntry input)
         {
-            MessageBox.Show(this, Loc.T("msg.selectInputPreview"));
+            HostMessage.Show(this, Loc.T("msg.selectInputPreview"));
             return;
         }
         OpenInputPreview(input);
@@ -239,7 +239,7 @@ public partial class MainWindow
     {
         if (InputList.SelectedItem is not InputEntry input)
         {
-            MessageBox.Show(this, Loc.T("msg.selectInputScreenshot"));
+            HostMessage.Show(this, Loc.T("msg.selectInputScreenshot"));
             return;
         }
         SnapshotInput(input);
@@ -254,13 +254,12 @@ public partial class MainWindow
             existing.Activate();
             return;
         }
-        var window = new InputPreviewWindow(name, sourceId, SelectedUnit.Width, SelectedUnit.Height)
-        {
-            Owner = this
-        };
+        var window = new InputPreviewWindow(name, sourceId, SelectedUnit.Width, SelectedUnit.Height);
+        // WINUI: WinUI has no Owner property; the parent handle is set through GWLP_HWNDPARENT.
+        HostWindows.SetOwner(window, this);
         window.Closed += (_, _) => _inputPreviews.Remove(sourceId);
         _inputPreviews[sourceId] = window;
-        window.Show();
+        window.Activate();
     }
 
     private void CloseInputPreview(ulong inputId)
@@ -529,12 +528,12 @@ public partial class MainWindow
             return;
         if (InputList.SelectedItem is not InputEntry input)
         {
-            MessageBox.Show(this, Loc.T("msg.selectInputDelete"));
+            HostMessage.Show(this, Loc.T("msg.selectInputDelete"));
             return;
         }
         if (input.IsBuiltin)
         {
-            MessageBox.Show(this, Loc.T("msg.builtinDelete"));
+            HostMessage.Show(this, Loc.T("msg.builtinDelete"));
             return;
         }
         if (TryRemoteMutate(MutationJson.DeleteInput(input.Id), Loc.T("msg.selectInputDelete")))
@@ -598,12 +597,12 @@ public partial class MainWindow
             : 0;
         if (channels.Count == 0)
         {
-            if (MessageBox.Show(
+            if (HostMessage.Show(
                     this,
                     "Removing the last Replay input removes its replay settings, events, and playlists from this session. Continue?",
                     "Remove Replay",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    HostMessageButtons.YesNo,
+                    HostMessageIcon.Warning) != HostMessageResult.Yes)
                 return false;
             _session.ReplayJson = "";
             // Scene sequences that cued a channel go with Replay: a cue to a channel
@@ -622,7 +621,7 @@ public partial class MainWindow
         return true;
     }
 
-    private void AddScene_Click(object sender, RoutedEventArgs e)
+    private async void AddScene_Click(object sender, RoutedEventArgs e)
     {
         if (App.IsRemote)
         {
@@ -638,7 +637,7 @@ public partial class MainWindow
         MixerApply.TryDefineScene(scene, SceneWidth, SceneHeight);
         RebuildScenes();
         SelectScene(scene);
-        OpenSceneEditor(scene);
+        await OpenSceneEditor(scene);
         SessionStore.Publish(_session);
     }
 
@@ -648,12 +647,12 @@ public partial class MainWindow
             return;
         if (_session.Scenes.Count <= 1)
         {
-            MessageBox.Show(this, Loc.T("msg.oneScene"));
+            HostMessage.Show(this, Loc.T("msg.oneScene"));
             return;
         }
         if (SceneInUse(removed, out var usedBy))
         {
-            MessageBox.Show(this, usedBy, Loc.T("chrome.scenes"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            HostMessage.Show(this, usedBy, Loc.T("chrome.scenes"), HostMessageButtons.Ok, HostMessageIcon.Warning);
             return;
         }
         if (TryRemoteMutate(MutationJson.DeleteScene(removed.Id), Loc.T("msg.selectSceneDelete")))
@@ -762,13 +761,13 @@ public partial class MainWindow
         return preview == scene.GpuId || program == scene.GpuId;
     }
 
-    private void EditScene_Click(object sender, RoutedEventArgs e)
+    private async void EditScene_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedScene is not null)
-            OpenSceneEditor(_selectedScene);
+            await OpenSceneEditor(_selectedScene);
     }
 
-    private void OpenSceneEditor(SceneEntry scene)
+    private async Task OpenSceneEditor(SceneEntry scene)
     {
         var now = Environment.TickCount64;
         if (_sceneEditorOpen || now - _sceneEditorGuard < 400)
@@ -779,8 +778,8 @@ public partial class MainWindow
         try
         {
             var monitorId = _session.NextMonitorId++;
-            var dialog = new SceneEditorWindow(scene, _session, SceneWidth, SceneHeight, monitorId) { Owner = this };
-            dialog.ShowDialog();
+            var dialog = new SceneEditorWindow(scene, _session, SceneWidth, SceneHeight, monitorId);
+            await ModalHost.ShowAsync(this, dialog);
         }
         finally
         {
@@ -824,13 +823,12 @@ public partial class MainWindow
         }
         if (!FlipBudget.TryOpen(2, this))
             return;
-        var window = new SwitcherWindow(unit);
-        if (unit.AlwaysOnTop)
-            window.Owner = this;
-        window.Topmost = unit.AlwaysOnTop;
+        // WINUI: WinUI has no Owner/Topmost properties; the switcher takes the owner and
+        // applies the unit's always-on-top flag itself.
+        var window = new SwitcherWindow(unit, unit.AlwaysOnTop ? this : null);
         window.Closed += (_, _) => _switchers.Remove(unit.Id);
         _switchers[unit.Id] = window;
-        window.Show();
+        window.Activate();
     }
 
     private void CloseSwitcher(ulong unitId)
@@ -848,7 +846,7 @@ public partial class MainWindow
         _switchers.Clear();
     }
 
-    private void AddUnit_Click(object sender, RoutedEventArgs e)
+    private async void AddUnit_Click(object sender, RoutedEventArgs e)
     {
         if (!PlanGate.CanAddMixingUnit(_session.Units.Count))
         {
@@ -864,8 +862,8 @@ public partial class MainWindow
             FpsNum = _session.Settings.MasterFpsNum,
             FpsDen = _session.Settings.MasterFpsDen
         };
-        var dialog = new MixingUnitWindow(draft) { Owner = this };
-        if (dialog.ShowDialog() != true)
+        var dialog = new MixingUnitWindow(this, draft);
+        if (await ModalHost.ShowAsync(this, dialog) != true)
             return;
         var unit = dialog.Result;
         unit.Id = _session.NextUnitId++;
@@ -887,15 +885,17 @@ public partial class MainWindow
         MixerApply.PushUnitState(unit.Id, MixerApply.BuildState(unit, program, preview, 0, MixerNative.TransitionFade));
         MixerApply.PushOverlays(_session, unit);
         _session.Units.Add(unit);
-        UnitBox.Items.Refresh();
+        // WINUI: Items.Refresh has no WinUI equivalent; rebinding the source repaints the list.
+        UnitBox.ItemsSource = null;
+        UnitBox.ItemsSource = _session.Units;
         UnitBox.SelectedItem = unit;
     }
 
-    private void EditUnit_Click(object sender, RoutedEventArgs e)
+    private async void EditUnit_Click(object sender, RoutedEventArgs e)
     {
         var unit = SelectedUnit;
-        var dialog = new MixingUnitWindow(unit) { Owner = this };
-        if (dialog.ShowDialog() != true)
+        var dialog = new MixingUnitWindow(this, unit);
+        if (await ModalHost.ShowAsync(this, dialog) != true)
             return;
         unit.Name = dialog.Result.Name;
         unit.Width = dialog.Result.Width;
@@ -920,7 +920,13 @@ public partial class MainWindow
             MixerApply.TryDefineScene(scene, unit.Width, unit.Height);
         foreach (var layout in _session.Multiviews)
             MixerApply.PushMultiview(layout, unit.Width, unit.Height);
-        UnitBox.Items.Refresh();
+        // WINUI: Items.Refresh has no WinUI equivalent; rebinding the source repaints the
+        // renamed row and the selection is restored, so the change handler stays quiet.
+        _suppressUnitChange = true;
+        UnitBox.ItemsSource = null;
+        UnitBox.ItemsSource = _session.Units;
+        UnitBox.SelectedItem = unit;
+        _suppressUnitChange = false;
         ApplyAspect();
         if (_switchers.TryGetValue(unit.Id, out var switcher))
             switcher.SyncFromUnit();
@@ -932,13 +938,13 @@ public partial class MainWindow
             return;
         if (_session.Units.Count <= 1)
         {
-            MessageBox.Show(this, Loc.T("msg.oneUnit"));
+            HostMessage.Show(this, Loc.T("msg.oneUnit"));
             return;
         }
         var unit = SelectedUnit;
         if (ReplayRecordsUnit(unit.Id, out var replayMessage))
         {
-            MessageBox.Show(this, replayMessage, Loc.T("replay.windowTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            HostMessage.Show(this, replayMessage, Loc.T("replay.windowTitle"), HostMessageButtons.Ok, HostMessageIcon.Warning);
             return;
         }
         if (TryRemoteMutate(MutationJson.DeleteUnit(unit.Id), Loc.T("chrome.delete")))
@@ -951,11 +957,13 @@ public partial class MainWindow
         MixerNative.ThrowIfFailed(MixerNative.DestroyUnit(unit.Id), "Delete Mixing Unit");
         CloseSwitcher(unit.Id);
         _session.Units.Remove(unit);
-        UnitBox.Items.Refresh();
+        // WINUI: Items.Refresh has no WinUI equivalent; rebinding the source repaints the list.
+        UnitBox.ItemsSource = null;
+        UnitBox.ItemsSource = _session.Units;
         UnitBox.SelectedIndex = 0;
     }
 
-    private void SaveSession_Click(object sender, RoutedEventArgs e)
+    private async void SaveSession_Click(object sender, RoutedEventArgs e)
     {
         if (HostRole.IsRemote)
         {
@@ -968,38 +976,35 @@ public partial class MainWindow
             SaveSessionTo(current!);
             return;
         }
-        SaveSessionAs();
+        await SaveSessionAs();
     }
 
     private void SaveSessionMenu_Click(object sender, RoutedEventArgs e)
     {
         if (HostRole.IsRemote)
             return;
-        var menu = new ContextMenu();
-        var saveAs = new MenuItem { Header = Loc.T("chrome.saveAs") };
-        saveAs.Click += (_, _) => SaveSessionAs();
-        var export = new MenuItem { Header = Loc.T("chrome.export") };
-        export.Click += (_, _) => ExportSession();
+        // WINUI: WPF's ContextMenu becomes a MenuFlyout shown at the same button.
+        var menu = new MenuFlyout();
+        var saveAs = new MenuFlyoutItem { Text = Loc.T("chrome.saveAs") };
+        saveAs.Click += async (_, _) => await SaveSessionAs();
+        var export = new MenuFlyoutItem { Text = Loc.T("chrome.export") };
+        export.Click += async (_, _) => await ExportSession();
         menu.Items.Add(saveAs);
         menu.Items.Add(export);
-        menu.PlacementTarget = SaveSessionMenuButton;
-        menu.Placement = PlacementMode.Bottom;
-        menu.IsOpen = true;
+        menu.ShowAt(SaveSessionMenuButton);
     }
 
-    private void SaveSessionAs()
+    private async Task SaveSessionAs()
     {
         var last = SessionStore.CurrentPath() ?? AppPrefs.Current.RecentSessions.FirstOrDefault();
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Filter = Loc.T("filter.sessionSave"),
-            FileName = string.IsNullOrEmpty(last)
-                ? "session.eivz"
-                : System.IO.Path.GetFileNameWithoutExtension(last) + ".eivz"
-        };
-        if (dialog.ShowDialog(this) != true)
+        var name = string.IsNullOrEmpty(last)
+            ? "session.eivz"
+            : System.IO.Path.GetFileNameWithoutExtension(last) + ".eivz";
+        // WINUI: the open/save pickers take an extension list instead of the WPF filter string.
+        var path = await FilePicker.PickSaveAsync(this, name, [".eivz"]);
+        if (path is null)
             return;
-        SaveSessionTo(dialog.FileName);
+        SaveSessionTo(path);
     }
 
     private void SaveSessionTo(string path)
@@ -1012,7 +1017,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, Loc.T("action.Save session"));
+            HostMessage.Show(this, ex.Message, Loc.T("action.Save session"));
         }
     }
 
@@ -1033,30 +1038,28 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, Loc.T("action.Save session"));
+            HostMessage.Show(this, ex.Message, Loc.T("action.Save session"));
         }
     }
 
-    private void ExportSession()
+    private async Task ExportSession()
     {
         var last = SessionStore.CurrentPath() ?? AppPrefs.Current.RecentSessions.FirstOrDefault();
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Filter = Loc.T("filter.sessionExport"),
-            FileName = string.IsNullOrEmpty(last)
-                ? "session.eivzx"
-                : System.IO.Path.GetFileNameWithoutExtension(last) + ".eivzx"
-        };
-        if (dialog.ShowDialog(this) != true)
+        var name = string.IsNullOrEmpty(last)
+            ? "session.eivzx"
+            : System.IO.Path.GetFileNameWithoutExtension(last) + ".eivzx";
+        // WINUI: the open/save pickers take an extension list instead of the WPF filter string.
+        var path = await FilePicker.PickSaveAsync(this, name, [".eivzx"]);
+        if (path is null)
             return;
         try
         {
-            SessionStore.Export(_session, dialog.FileName);
-            AppPrefs.Current.RememberSession(dialog.FileName);
+            SessionStore.Export(_session, path);
+            AppPrefs.Current.RememberSession(path);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, Loc.T("action.Export session"));
+            HostMessage.Show(this, ex.Message, Loc.T("action.Export session"));
         }
     }
 
@@ -1068,49 +1071,50 @@ public partial class MainWindow
         ((App)Application.Current).ReloadSession(Session.Default());
     }
 
-    private void LoadSession_Click(object sender, RoutedEventArgs e)
+    private async void LoadSession_Click(object sender, RoutedEventArgs e)
     {
         if (RejectIfOnAirLock())
             return;
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Loc.T("filter.session") };
-        if (dialog.ShowDialog(this) != true)
+        // WINUI: the open/save pickers take an extension list instead of the WPF filter string.
+        var path = await FilePicker.PickOpenAsync(this, [".eivz", ".eivzx"]);
+        if (path is null)
             return;
         uint? historyIndex = null;
         try
         {
-            var entries = SessionHistoryDialog.Parse(MixerNative.SessionHistoryText(dialog.FileName));
+            var entries = SessionHistoryDialog.Parse(MixerNative.SessionHistoryText(path));
             if (entries.Count > 0)
             {
-                var picker = new SessionHistoryDialog(entries) { Owner = this };
-                if (picker.ShowDialog() != true)
+                var picker = new SessionHistoryDialog(entries, this);
+                if (await ModalHost.ShowAsync(this, picker) != true)
                     return;
                 historyIndex = picker.HistoryIndex;
             }
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, Loc.T("msg.loadSession"));
+            HostMessage.Show(this, ex.Message, Loc.T("msg.loadSession"));
             return;
         }
-        LoadSessionFrom(dialog.FileName, historyIndex);
+        await LoadSessionFrom(path, historyIndex);
     }
 
-    private void LoadLastSession_Click(object sender, RoutedEventArgs e)
+    private async void LoadLastSession_Click(object sender, RoutedEventArgs e)
     {
         if (RejectIfOnAirLock())
             return;
         var last = AppPrefs.Current.ExistingSessions().FirstOrDefault();
         if (string.IsNullOrEmpty(last))
         {
-            MessageBox.Show(this, Loc.T("msg.noLastSession"), Loc.T("chrome.loadLast"));
+            HostMessage.Show(this, Loc.T("msg.noLastSession"), Loc.T("chrome.loadLast"));
             return;
         }
-        LoadSessionFrom(last);
+        await LoadSessionFrom(last);
     }
 
-    private void RelinkMedia_Click(object sender, RoutedEventArgs e)
+    private async void RelinkMedia_Click(object sender, RoutedEventArgs e)
     {
-        var directory = PickRelinkDirectory();
+        var directory = await PickRelinkDirectory();
         if (string.IsNullOrEmpty(directory))
             return;
         var dirs = new[] { directory };
@@ -1127,18 +1131,18 @@ public partial class MainWindow
             SessionStore.Publish(_session);
             RefreshInputList();
         }
-        MessageBox.Show(this, Loc.Format("msg.relinked", updated), Loc.T("input.relinkFolder"));
+        HostMessage.Show(this, Loc.Format("msg.relinked", updated), Loc.T("input.relinkFolder"));
     }
 
-    private void RelinkInputFile_Click(object sender, RoutedEventArgs e)
+    private async void RelinkInputFile_Click(object sender, RoutedEventArgs e)
     {
         if (InputList.SelectedItem is not InputEntry input
             || input.Kind is not (InputKind.Still or InputKind.Video))
         {
-            MessageBox.Show(this, Loc.T("msg.selectInputRelink"));
+            HostMessage.Show(this, Loc.T("msg.selectInputRelink"));
             return;
         }
-        var path = PickRelinkFile(input);
+        var path = await PickRelinkFile(input);
         if (string.IsNullOrEmpty(path))
             return;
         if (HostRole.IsRemote)
@@ -1151,42 +1155,37 @@ public partial class MainWindow
             return;
         SessionStore.Publish(_session);
         RefreshInputList();
-        MessageBox.Show(this, Loc.Format("msg.relinked", 1), Loc.T("input.relinkFile"));
+        HostMessage.Show(this, Loc.Format("msg.relinked", 1), Loc.T("input.relinkFile"));
     }
 
-    private string? PickRelinkDirectory()
+    private async Task<string?> PickRelinkDirectory()
     {
         if (HostRole.IsRemote)
         {
-            var prompt = new RelinkMediaDialog { Owner = this };
-            return prompt.ShowDialog() == true ? prompt.Directory : null;
+            var prompt = new RelinkMediaDialog(owner: this);
+            return await ModalHost.ShowAsync(this, prompt) == true ? prompt.Directory : null;
         }
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("input.relinkFolder") };
-        return dialog.ShowDialog(this) == true ? dialog.FolderName : null;
+        // WINUI: the folder picker has no Title, so the same label becomes the commit text.
+        return await FilePicker.PickFolderAsync(this, Loc.T("input.relinkFolder"));
     }
 
-    internal string? PickRelinkFile(InputEntry input, Window? owner = null)
+    internal async Task<string?> PickRelinkFile(InputEntry input, Window? owner = null)
     {
         owner ??= this;
         if (HostRole.IsRemote)
         {
-            var prompt = new RelinkMediaDialog(Loc.T("input.relinkFile"), Loc.T("input.relinkFileHost"))
-            {
-                Owner = owner
-            };
-            return prompt.ShowDialog() == true ? prompt.Directory : null;
+            var prompt = new RelinkMediaDialog(Loc.T("input.relinkFile"), Loc.T("input.relinkFileHost"), owner);
+            return await ModalHost.ShowAsync(owner, prompt) == true ? prompt.Directory : null;
         }
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = Loc.T("input.relinkFile"),
-            Filter = input.Kind == InputKind.Still
-                ? "Images|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff|All|*.*"
-                : "Video|*.mp4;*.mov;*.mkv;*.avi;*.wmv;*.mxf|All|*.*"
-        };
-        return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
+        // WINUI: the open picker takes an extension list instead of the WPF filter string, and
+        // the dialog title the WPF picker had becomes the commit button text.
+        var extensions = input.Kind == InputKind.Still
+            ? new[] { ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff" }
+            : new[] { ".mp4", ".mov", ".mkv", ".avi", ".wmv", ".mxf" };
+        return await FilePicker.PickOpenAsync(owner, extensions, commitButtonText: Loc.T("input.relinkFile"));
     }
 
-    private void LoadSessionFrom(string path, uint? historyIndex = null)
+    private async Task LoadSessionFrom(string path, uint? historyIndex = null)
     {
         if (RejectIfOnAirLock())
             return;
@@ -1194,7 +1193,9 @@ public partial class MainWindow
         {
             if (historyIndex is null && SessionStore.FileHasAssets(path))
             {
-                if (!TryImportExport(path, out var imported, out var dest))
+                // WINUI: out parameters cannot cross an await, so the import reports a tuple.
+                var (ok, imported, dest) = await TryImportExport(path);
+                if (!ok)
                     return;
                 ((App)Application.Current).ReloadSession(imported);
                 AppPrefs.Current.RememberSession(dest);
@@ -1205,31 +1206,28 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, Loc.T("msg.loadSession"));
+            HostMessage.Show(this, ex.Message, Loc.T("msg.loadSession"));
         }
     }
 
-    private bool TryImportExport(string exportPath, out Session session, out string dest)
+    private async Task<(bool Ok, Session Imported, string Dest)> TryImportExport(string exportPath)
     {
-        session = null!;
-        dest = "";
-        var prompt = new ImportExportDialog(exportPath) { Owner = this };
-        if (prompt.ShowDialog() != true)
-            return false;
-        session = SessionStore.Import(exportPath, prompt.SessionPath, prompt.MediaDirectory);
-        dest = prompt.SessionPath;
-        return true;
+        var prompt = new ImportExportDialog(exportPath, this);
+        if (await ModalHost.ShowAsync(this, prompt) != true)
+            return (false, null!, "");
+        var session = SessionStore.Import(exportPath, prompt.SessionPath, prompt.MediaDirectory);
+        return (true, session, prompt.SessionPath);
     }
 
-    internal void PromptMissingMedia()
+    internal async Task PromptMissingMedia()
     {
         if (HostRole.IsRemote)
             return;
         var missing = SessionStore.MissingMedia(_session);
         if (missing.Count == 0)
             return;
-        var dialog = new MissingMediaDialog(_session) { Owner = this };
-        dialog.ShowDialog();
+        var dialog = new MissingMediaDialog(_session, this);
+        await ModalHost.ShowAsync(this, dialog);
         SessionStore.Publish(_session);
         RefreshInputList();
     }
@@ -1283,10 +1281,10 @@ public partial class MainWindow
             tile.SetThumbWanted(false);
     }
 
-    private void Preferences_Click(object sender, RoutedEventArgs e)
+    private async void Preferences_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new PreferencesWindow { Owner = this };
-        if (dialog.ShowDialog() != true)
+        var dialog = new PreferencesWindow(this);
+        if (await ModalHost.ShowAsync(this, dialog) != true)
             return;
         var app = (App)Application.Current;
         if (dialog.RendererChanged)
@@ -1303,12 +1301,12 @@ public partial class MainWindow
             App.ApplyVmixApi();
     }
 
-    private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings(0);
+    private async void Settings_Click(object sender, RoutedEventArgs e) => await OpenSettings(0);
 
-    internal void OpenSettings(int category)
+    internal async Task OpenSettings(int category)
     {
-        var dialog = new SettingsWindow(_session, category) { Owner = this };
-        if (dialog.ShowDialog() != true)
+        var dialog = new SettingsWindow(this, _session, category);
+        if (await ModalHost.ShowAsync(this, dialog) != true)
             return;
         if (App.IsRemote)
         {
@@ -1409,19 +1407,20 @@ public partial class MainWindow
         if (!App.IsRemote || Application.Current is not App app)
             return;
         var backend = app.Backend;
-        var dispatcher = Dispatcher;
+        var dispatcher = DispatcherQueue;
         Task.Run(() =>
         {
             var revision = backend.Revision;
             var ok = backend.Mutate(json, revision, out var error);
-            dispatcher.BeginInvoke(() =>
+            // WINUI: Dispatcher.BeginInvoke becomes DispatcherQueue.TryEnqueue.
+            dispatcher.TryEnqueue(() =>
             {
                 if (reloadDocument)
                     backend.Poll();
                 else if (backend is RemoteEivizBackend remote)
                     remote.AcknowledgeDocument();
                 if (!ok)
-                    MessageBox.Show(this, error, title);
+                    HostMessage.Show(this, error, title);
             });
         });
     }
@@ -1472,7 +1471,7 @@ public partial class MainWindow
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, Loc.T("msg.output"));
+                HostMessage.Show(this, ex.Message, Loc.T("msg.output"));
             }
         }
         _session.Outputs.Clear();

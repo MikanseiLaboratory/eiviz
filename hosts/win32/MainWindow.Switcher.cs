@@ -4,35 +4,56 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Data;
-using System.Windows.Input;
-using System.Windows.Threading;
+using CommunityToolkit.WinUI.Controls;
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Color = Windows.UI.Color;
 using Eiviz.Host.Dialogs;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 using Eiviz.Host.Media;
 using Eiviz.Host.Preview;
+using WrapPanel = Eiviz.Host.Controls.WrapPanel;
 
 namespace Eiviz.Host;
 
 public partial class MainWindow
 {
+    // WINUI: WPF's Brushes.White / Brushes.Silver / Brushes.Transparent and the literal
+    // SolidColorBrush instances are shared, so the port keeps one brush per colour.
+    private static readonly SolidColorBrush WhiteBrush = new(Colors.White);
+    private static readonly SolidColorBrush SilverBrush = new(Colors.Silver);
+    private static readonly SolidColorBrush ClearBrush = new(Colors.Transparent);
+    private static readonly SolidColorBrush PanelBrush = new(Color.FromArgb(255, 0x22, 0x22, 0x22));
+    private static readonly SolidColorBrush EdgeBrush = new(Color.FromArgb(255, 0x44, 0x44, 0x44));
+
     private void BindInputList()
     {
-        _inputView = CollectionViewSource.GetDefaultView(_session.Inputs);
-        _inputView.Filter = item => item is InputEntry input && _inputFilter.MatchesInput(input);
-        InputList.ItemsSource = _inputView;
+        // WINUI: ICollectionView does not exist and it cannot filter; the filtered List is
+        // assigned to ItemsSource instead.
+        InputList.ItemsSource = FilteredInputs();
     }
 
     private void RefreshInputList()
     {
         EnsureInputFilter();
-        _inputView?.Refresh();
+        // WINUI: refreshing a filtered List means assigning ItemsSource again, which clears
+        // the ListBox selection, so the selection is put back.
+        var selected = InputList.SelectedItem as InputEntry;
+        var items = FilteredInputs();
+        InputList.ItemsSource = items;
+        if (selected is not null && items.Contains(selected))
+            InputList.SelectedItem = selected;
         RebuildInputTabs();
     }
+
+    private List<InputEntry> FilteredInputs() =>
+        _session.Inputs.Where(_inputFilter.MatchesInput).ToList();
 
     private void RefreshSceneList()
     {
@@ -98,7 +119,8 @@ public partial class MainWindow
             return;
         }
         button.Click += (_, _) => SelectListFilter(filter, input);
-        button.MouseRightButtonUp += (_, e) =>
+        // WINUI: MouseRightButtonUp became RightTapped; the menu itself is a MenuFlyout.
+        button.RightTapped += (_, e) =>
         {
             OpenTagMenu(button, filter, input);
             e.Handled = true;
@@ -122,31 +144,35 @@ public partial class MainWindow
 
     private void OpenTagMenu(FrameworkElement target, ListFilter filter, bool input)
     {
-        var menu = new ContextMenu();
-        var add = new MenuItem { Header = Loc.T("tag.add") };
+        // WINUI: ContextMenu became MenuFlyout, which WinUI shows at the pressed element.
+        var menu = new MenuFlyout();
+        var add = new MenuFlyoutItem { Text = Loc.T("tag.add") };
         add.Click += (_, _) => AddCatalogTag(input);
         menu.Items.Add(add);
         if (filter.Mode == ListFilterMode.Tag && filter.Tag is { } tag)
         {
-            var rename = new MenuItem { Header = Loc.T("tag.rename") };
+            var rename = new MenuFlyoutItem { Text = Loc.T("tag.rename") };
             rename.Click += (_, _) => RenameCatalogTag(input, tag);
-            var delete = new MenuItem { Header = Loc.T("tag.delete") };
+            var delete = new MenuFlyoutItem { Text = Loc.T("tag.delete") };
             delete.Click += (_, _) => DeleteCatalogTag(input, tag);
             menu.Items.Add(rename);
             menu.Items.Add(delete);
         }
-        menu.PlacementTarget = target;
-        menu.IsOpen = true;
+        menu.ShowAt(target);
     }
 
-    private void AddCatalogTag(bool input)
+    private async void AddCatalogTag(bool input)
     {
-        if (!TextPromptWindow.TryPrompt(this, Loc.T("tag.add"), Loc.T("tag.name"), "", out var name))
+        // WINUI: WPF's blocking TryPrompt returned the name through an out parameter; the
+        // WinUI prompt is awaited and answers null when it is cancelled.
+        var name = await TextPromptWindow.TryPromptAsync(this, Loc.T("tag.add"), Loc.T("tag.name"), "");
+        if (name is null)
             return;
         var catalog = input ? _session.InputTags : _session.SceneTags;
         if (!TagCatalog.TryAdd(catalog, name, out _))
         {
-            MessageBox.Show(this, Loc.T("tag.duplicate"), Loc.T("tag.add"));
+            // WINUI: MessageBox.Show became HostMessage.Show (WinUI has no message box).
+            HostMessage.Show(this, Loc.T("tag.duplicate"), Loc.T("tag.add"));
             return;
         }
         if (input)
@@ -155,9 +181,10 @@ public partial class MainWindow
             RefreshSceneList();
     }
 
-    private void RenameCatalogTag(bool input, string current)
+    private async void RenameCatalogTag(bool input, string current)
     {
-        if (!TextPromptWindow.TryPrompt(this, Loc.T("tag.rename"), Loc.T("tag.name"), current, out var name))
+        var name = await TextPromptWindow.TryPromptAsync(this, Loc.T("tag.rename"), Loc.T("tag.name"), current);
+        if (name is null)
             return;
         var catalog = input ? _session.InputTags : _session.SceneTags;
         var owners = input
@@ -165,7 +192,7 @@ public partial class MainWindow
             : _session.Scenes.Select(item => item.Tags);
         if (!TagCatalog.Rename(catalog, owners, current, name))
         {
-            MessageBox.Show(this, Loc.T("tag.duplicate"), Loc.T("tag.rename"));
+            HostMessage.Show(this, Loc.T("tag.duplicate"), Loc.T("tag.rename"));
             return;
         }
         if (input)
@@ -184,13 +211,13 @@ public partial class MainWindow
 
     private void DeleteCatalogTag(bool input, string name)
     {
-        var confirm = MessageBox.Show(
+        var confirm = HostMessage.Show(
             this,
             Loc.Format("tag.deleteConfirm", name),
             Loc.T("tag.delete"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.Yes)
+            HostMessageButtons.YesNo,
+            HostMessageIcon.Question);
+        if (confirm != HostMessageResult.Yes)
             return;
         var catalog = input ? _session.InputTags : _session.SceneTags;
         var owners = input
@@ -207,7 +234,7 @@ public partial class MainWindow
     {
         var tile = new SceneTile();
         tile.SceneSelected += (_, selected) => SelectScene(selected);
-        tile.SceneEditRequested += (_, selected) => OpenSceneEditor(selected);
+        tile.SceneEditRequested += (_, selected) => _ = OpenSceneEditor(selected);
         tile.SceneCutRequested += (_, selected) => CutScene(selected);
         tile.SceneLoopRequested += (_, selected) => ToggleSceneLoop(selected);
         tile.ScenePlayRequested += (_, selected) => ToggleScenePlay(selected);
@@ -475,7 +502,7 @@ public partial class MainWindow
         return preset;
     }
 
-    private void TBar_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void TBar_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         if (_tbarLatching)
             return;
@@ -502,9 +529,9 @@ public partial class MainWindow
         MixerApply.SetMix(SelectedUnit.Id, mix, TbarPreset());
     }
 
-    private void TBar_MouseUp(object sender, MouseButtonEventArgs e) => FinishTBar();
+    private void TBar_MouseUp(object sender, PointerRoutedEventArgs e) => FinishTBar();
 
-    private void TBar_LostMouseCapture(object sender, MouseEventArgs e) => FinishTBar();
+    private void TBar_LostMouseCapture(object sender, PointerRoutedEventArgs e) => FinishTBar();
 
     private void FinishTBar()
     {
@@ -539,10 +566,10 @@ public partial class MainWindow
             TransitionCatalog.ApplyKindDefaults(preset);
             var selected = index == _tbarPresetIndex;
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-            var fire = new Button { Content = "TAKE", Width = 48, Height = 22, Margin = new Thickness(4, 0, 0, 0), FontSize = 11 };
+            // WINUI: WinUI's default button minimum would raise the WPF heights.
+            var fire = new Button { Content = "TAKE", Width = 48, Height = 22, MinHeight = 0, Margin = new Thickness(4, 0, 0, 0), FontSize = 11 };
             fire.Click += (_, e) =>
             {
-                e.Handled = true;
                 _tbarPresetIndex = index;
                 FirePreset(preset);
                 RebuildTransitions();
@@ -553,17 +580,17 @@ public partial class MainWindow
             var expander = new Expander
             {
                 IsExpanded = _transitionExpanded.Contains(index),
-                Foreground = System.Windows.Media.Brushes.White,
-                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x22, 0x22, 0x22)),
+                Foreground = WhiteBrush,
+                Background = PanelBrush,
                 BorderBrush = selected
                     ? BusTheme.PreviewBrush(_session.Settings)
-                    : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x44, 0x44, 0x44)),
+                    : EdgeBrush,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(2),
                 Header = $"{preset.Label}  {preset.DurationValue}{(preset.DurationUnit == MixerNative.DurationMs ? "ms" : "f")}"
             };
 
-            expander.Expanded += (_, _) => _transitionExpanded.Add(index);
+            expander.Expanding += (_, _) => _transitionExpanded.Add(index);
             expander.Collapsed += (_, _) => _transitionExpanded.Remove(index);
 
             var stack = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -618,13 +645,13 @@ public partial class MainWindow
                 if (direction.SelectedItem is ComboBoxItem item && item.Tag is uint value)
                     preset.Direction = value;
             };
-            var swap = new CheckBox { Content = "Swap", IsChecked = preset.Swap, Foreground = System.Windows.Media.Brushes.White, Margin = new Thickness(0, 0, 0, 4) };
+            var swap = new CheckBox { Content = "Swap", IsChecked = preset.Swap, Foreground = WhiteBrush, Margin = new Thickness(0, 0, 0, 4) };
             swap.Checked += (_, _) => preset.Swap = true;
             swap.Unchecked += (_, _) => preset.Swap = false;
-            var keep = new CheckBox { Content = "Keep Preview Scene", IsChecked = preset.KeepPreview, Foreground = System.Windows.Media.Brushes.White, Margin = new Thickness(0, 0, 0, 4) };
+            var keep = new CheckBox { Content = "Keep Preview Scene", IsChecked = preset.KeepPreview, Foreground = WhiteBrush, Margin = new Thickness(0, 0, 0, 4) };
             keep.Checked += (_, _) => preset.KeepPreview = true;
             keep.Unchecked += (_, _) => preset.KeepPreview = false;
-            var remove = new Button { Content = "−", Height = 22, Margin = new Thickness(0, 4, 0, 0) };
+            var remove = new Button { Content = "−", Height = 22, MinHeight = 0, Margin = new Thickness(0, 4, 0, 0) };
             remove.Click += (_, _) =>
             {
                 _session.Transitions.RemoveAt(index);
@@ -634,39 +661,39 @@ public partial class MainWindow
             };
             if (preset.HasDuration)
             {
-                stack.Children.Add(new TextBlock { Text = "Duration", FontSize = 11, Foreground = System.Windows.Media.Brushes.Silver });
+                stack.Children.Add(new TextBlock { Text = "Duration", FontSize = 11, Foreground = SilverBrush });
                 stack.Children.Add(duration);
                 stack.Children.Add(unitBox);
             }
             if (preset.HasEasing)
             {
-                stack.Children.Add(new TextBlock { Text = "Easing", FontSize = 11, Foreground = System.Windows.Media.Brushes.Silver });
+                stack.Children.Add(new TextBlock { Text = "Easing", FontSize = 11, Foreground = SilverBrush });
                 stack.Children.Add(easing);
                 if (preset.Easing == MixerNative.EasingBezier)
                     stack.Children.Add(BuildBezierEditor(preset));
             }
             if (preset.HasDirection)
             {
-                stack.Children.Add(new TextBlock { Text = "Direction", FontSize = 11, Foreground = System.Windows.Media.Brushes.Silver });
+                stack.Children.Add(new TextBlock { Text = "Direction", FontSize = 11, Foreground = SilverBrush });
                 stack.Children.Add(direction);
             }
             if (preset.HasSoftness)
             {
                 var info = TransitionCatalog.Info(preset.Kind);
-                stack.Children.Add(new TextBlock { Text = info.SoftnessLabel, FontSize = 11, Foreground = System.Windows.Media.Brushes.Silver });
+                stack.Children.Add(new TextBlock { Text = info.SoftnessLabel, FontSize = 11, Foreground = SilverBrush });
                 stack.Children.Add(TransitionFloatBox(() => preset.Softness, value => preset.Softness = Math.Clamp(value, 0f, 4f), "0.###"));
             }
             if (preset.HasParam)
             {
                 var info = TransitionCatalog.Info(preset.Kind);
-                stack.Children.Add(new TextBlock { Text = info.ParamLabel, FontSize = 11, Foreground = System.Windows.Media.Brushes.Silver });
+                stack.Children.Add(new TextBlock { Text = info.ParamLabel, FontSize = 11, Foreground = SilverBrush });
                 stack.Children.Add(TransitionFloatBox(() => preset.Param, value => preset.Param = Math.Max(0f, value), "0.##"));
             }
             stack.Children.Add(swap);
             stack.Children.Add(keep);
             if (preset.HasDipColor)
             {
-                stack.Children.Add(new TextBlock { Text = preset.Kind == MixerNative.TransitionPush ? "Fill color" : "Dip color", FontSize = 11, Foreground = System.Windows.Media.Brushes.Silver });
+                stack.Children.Add(new TextBlock { Text = preset.Kind == MixerNative.TransitionPush ? "Fill color" : "Dip color", FontSize = 11, Foreground = SilverBrush });
                 stack.Children.Add(ColorPick.Swatch(
                     () => (preset.DipR, preset.DipG, preset.DipB),
                     (r, g, b) =>
@@ -679,11 +706,13 @@ public partial class MainWindow
             }
             if (preset.HasCustomWgsl)
             {
-                var edit = new Button { Content = string.IsNullOrWhiteSpace(preset.CustomWgsl) ? "Edit WGSL…" : "Edit WGSL (set)", Height = 26, Margin = new Thickness(0, 0, 0, 4) };
-                edit.Click += (_, _) =>
+                var edit = new Button { Content = string.IsNullOrWhiteSpace(preset.CustomWgsl) ? "Edit WGSL…" : "Edit WGSL (set)", Height = 26, MinHeight = 0, Margin = new Thickness(0, 0, 0, 4) };
+                // WINUI: the owner is a constructor argument and ShowDialog is awaited through
+                // ModalHost, so the handler is async.
+                edit.Click += async (_, _) =>
                 {
-                    var dialog = new CustomWgslWindow(preset.CustomWgsl) { Owner = this };
-                    if (dialog.ShowDialog() == true)
+                    var dialog = new CustomWgslWindow(this, preset.CustomWgsl);
+                    if (await ModalHost.ShowAsync(this, dialog) == true)
                     {
                         preset.CustomWgsl = dialog.Wgsl;
                         MixerNative.SetCustomWgsl(unit.Id, dialog.Wgsl);
@@ -694,7 +723,8 @@ public partial class MainWindow
             }
             stack.Children.Add(remove);
             expander.Content = stack;
-            expander.MouseLeftButtonDown += (_, _) =>
+            // WINUI: MouseLeftButtonDown became PointerPressed.
+            expander.PointerPressed += (_, _) =>
             {
                 if (_tbarPresetIndex == index)
                     return;
@@ -706,48 +736,26 @@ public partial class MainWindow
         }
     }
 
-    private static ControlTemplate FlatTabTemplate()
-    {
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.SetBinding(Border.BackgroundProperty, new Binding(nameof(Button.Background))
-        {
-            RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent)
-        });
-        border.SetBinding(Border.BorderBrushProperty, new Binding(nameof(Button.BorderBrush))
-        {
-            RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent)
-        });
-        border.SetBinding(Border.BorderThicknessProperty, new Binding(nameof(Button.BorderThickness))
-        {
-            RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent)
-        });
-        var content = new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-        border.AppendChild(content);
-        return new ControlTemplate(typeof(Button)) { VisualTree = border };
-    }
-
     private Button TransitionGroupTab(string label, bool on)
     {
+        // WINUI: WinUI has no FrameworkElementFactory, so the flat ControlTemplate that WPF
+        // built in code is gone and the brushes are set on the button itself. A public
+        // Cursor property does not exist either.
         return new Button
         {
             Content = label,
             Height = 20,
+            MinHeight = 0,
             FontSize = 11,
             FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
             Margin = new Thickness(1, 0, 1, 2),
             Padding = new Thickness(2, 0, 2, 0),
-            Foreground = on
-                ? System.Windows.Media.Brushes.White
-                : System.Windows.Media.Brushes.Silver,
-            Background = System.Windows.Media.Brushes.Transparent,
+            Foreground = on ? WhiteBrush : SilverBrush,
+            Background = ClearBrush,
             BorderBrush = on
                 ? BusTheme.PreviewBrush(_session.Settings)
-                : System.Windows.Media.Brushes.Transparent,
-            BorderThickness = new Thickness(0, 0, 0, 2),
-            Cursor = Cursors.Hand,
-            Template = FlatTabTemplate()
+                : ClearBrush,
+            BorderThickness = new Thickness(0, 0, 0, 2)
         };
     }
 
@@ -757,15 +765,15 @@ public partial class MainWindow
         {
             Content = label,
             Height = 22,
+            MinHeight = 0,
             FontSize = 11,
             Margin = new Thickness(1),
             Padding = new Thickness(2, 0, 2, 0),
-            Foreground = System.Windows.Media.Brushes.White,
-            Background = new System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(0x22, 0x22, 0x22)),
+            Foreground = WhiteBrush,
+            Background = PanelBrush,
             BorderBrush = on
                 ? BusTheme.PreviewBrush(_session.Settings)
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x44, 0x44, 0x44)),
+                : EdgeBrush,
             BorderThickness = new Thickness(1)
         };
     }
@@ -825,10 +833,11 @@ public partial class MainWindow
     {
         preset.Bezier ??= new BezierHandles { X1 = 0.42f, Y1 = 0, X2 = 0.58f, Y2 = 1 };
         var panel = new StackPanel();
+        // WINUI: WinUI has no WrapPanel in the framework, so the host's own one is used.
         var presets = new WrapPanel();
         void Add(string label, float x1, float y1, float x2, float y2)
         {
-            var button = new Button { Content = label, Height = 22, Margin = new Thickness(0, 0, 4, 4) };
+            var button = new Button { Content = label, Height = 22, MinHeight = 0, Margin = new Thickness(0, 0, 4, 4) };
             button.Click += (_, _) =>
             {
                 preset.Bezier = new BezierHandles { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2 };
@@ -841,13 +850,13 @@ public partial class MainWindow
         Add("Out", 0, 0, 0.58f, 1);
         Add("In Out", 0.42f, 0, 0.58f, 1);
         panel.Children.Add(presets);
-        panel.Children.Add(new TextBlock { Text = "X1", FontSize = 11, Foreground = System.Windows.Media.Brushes.Silver });
+        panel.Children.Add(new TextBlock { Text = "X1", FontSize = 11, Foreground = SilverBrush });
         panel.Children.Add(TransitionFloatBox(() => preset.Bezier!.X1, value => preset.Bezier!.X1 = Math.Clamp(value, 0f, 1f), "0.###"));
-        panel.Children.Add(new TextBlock { Text = "Y1", FontSize = 11, Foreground = System.Windows.Media.Brushes.Silver });
+        panel.Children.Add(new TextBlock { Text = "Y1", FontSize = 11, Foreground = SilverBrush });
         panel.Children.Add(TransitionFloatBox(() => preset.Bezier!.Y1, value => preset.Bezier!.Y1 = value, "0.###"));
-        panel.Children.Add(new TextBlock { Text = "X2", FontSize = 11, Foreground = System.Windows.Media.Brushes.Silver });
+        panel.Children.Add(new TextBlock { Text = "X2", FontSize = 11, Foreground = SilverBrush });
         panel.Children.Add(TransitionFloatBox(() => preset.Bezier!.X2, value => preset.Bezier!.X2 = Math.Clamp(value, 0f, 1f), "0.###"));
-        panel.Children.Add(new TextBlock { Text = "Y2", FontSize = 11, Foreground = System.Windows.Media.Brushes.Silver });
+        panel.Children.Add(new TextBlock { Text = "Y2", FontSize = 11, Foreground = SilverBrush });
         panel.Children.Add(TransitionFloatBox(() => preset.Bezier!.Y2, value => preset.Bezier!.Y2 = value, "0.###"));
         return panel;
     }
@@ -878,7 +887,7 @@ public partial class MainWindow
         return box;
     }
 
-    private void OpenStream_Click(object sender, RoutedEventArgs e) => OpenSettings(3);
+    private void OpenStream_Click(object sender, RoutedEventArgs e) => _ = OpenSettings(3);
 
     internal void RebuildStreamToggles()
     {
@@ -900,10 +909,9 @@ public partial class MainWindow
                 if (!on)
                     _streamDownSince.Remove(output.Id);
                 SessionStore.Publish(_session);
-            })
-            {
-                IsEnabled = !locked
-            };
+            });
+            strip.IsHitTestVisible = !locked;
+            strip.Opacity = locked ? 0.5 : 1.0;
             _streamStrips[output.Id] = strip;
             StreamTogglePanel.Children.Add(strip);
         }
@@ -1084,7 +1092,8 @@ public partial class MainWindow
         }
         SetOverlayOn(unit, slot, false);
         var delay = TimeSpan.FromMilliseconds(ms);
-        _ = Dispatcher.InvokeAsync(async () =>
+        // WINUI: Dispatcher.InvokeAsync became DispatcherQueue.TryEnqueue.
+        DispatcherQueue.TryEnqueue(async () =>
         {
             await Task.Delay(delay);
             PushAuxFor(unit);
@@ -1094,7 +1103,8 @@ public partial class MainWindow
 
     internal void NotifyOverlayUi()
     {
-        Dispatcher.BeginInvoke(() =>
+        // WINUI: Dispatcher.BeginInvoke became DispatcherQueue.TryEnqueue.
+        DispatcherQueue.TryEnqueue(() =>
         {
             RebuildOverlayToggles();
             RebuildStreamToggles();
@@ -1117,7 +1127,9 @@ public partial class MainWindow
         }
         if (!HostRole.IsRemote && !FlipBudget.TryOpen(1, this))
             return;
-        _overlay = new OverlayWindow(_session, unit) { Owner = this };
+        // WINUI: the owner is a constructor argument (WPF set the Owner property) and a
+        // modeless window is shown with Activate.
+        _overlay = new OverlayWindow(_session, unit, this);
         _overlay.Closed += (_, _) =>
         {
             _overlay = null;
@@ -1126,9 +1138,9 @@ public partial class MainWindow
             foreach (var switcher in _switchers.Values)
                 switcher.RebuildOverlays();
         };
-        _overlay.Show();
+        _overlay.Activate();
     }
 
-    internal void EditSceneFromSwitcher(SceneEntry scene) => OpenSceneEditor(scene);
+    internal void EditSceneFromSwitcher(SceneEntry scene) => _ = OpenSceneEditor(scene);
 
 }

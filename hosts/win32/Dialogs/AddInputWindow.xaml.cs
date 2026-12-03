@@ -1,14 +1,16 @@
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
-using Microsoft.Win32;
 
 namespace Eiviz.Host.Dialogs;
 
-public partial class AddInputWindow : Window
+public partial class AddInputWindow : Window, IModalDialog
 {
     private static List<string> StillHistory => AppPrefs.Current.RecentStills;
     private static List<string> VideoHistory => AppPrefs.Current.RecentVideos;
@@ -20,9 +22,13 @@ public partial class AddInputWindow : Window
     private string _pendingDeckLinkDevice = "";
     private string _pendingDeckLinkMode = "";
 
-    public AddInputWindow()
+    public AddInputWindow(Window? owner = null)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 820, 640);
+        HostWindows.CenterOnOwner(this, owner);
         var kinds = new List<InputKind>
         {
             InputKind.Color,
@@ -46,6 +52,9 @@ public partial class AddInputWindow : Window
         RefreshUvc();
         RefreshAudioDevices();
     }
+
+    /// <summary>The WPF dialog's <c>DialogResult</c>.</summary>
+    public bool? Result { get; set; }
 
     public InputKind Kind => _kind;
     public string? ResultPath { get; private set; }
@@ -205,7 +214,7 @@ public partial class AddInputWindow : Window
                 open = false;
             button.IsEnabled = open;
             if (button.Parent is Border host && kind == InputKind.DeckLink)
-                host.ToolTip = open ? null : Loc.T("msg.planDecklinkInput");
+                ToolTipService.SetToolTip(host, open ? null : Loc.T("msg.planDecklinkInput"));
         }
     }
 
@@ -238,8 +247,8 @@ public partial class AddInputWindow : Window
         MixBusBox.IsEnabled = MixTargetBox.SelectedItem is MixTargetItem { IsMultiview: false };
         foreach (var button in CategoryButtons())
             button.Background = Equals(button.Tag, _kind)
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0x6B, 0x3C))
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x33, 0x33, 0x33));
+                ? new SolidColorBrush(Color.FromArgb(255, 0x2E, 0x6B, 0x3C))
+                : new SolidColorBrush(Color.FromArgb(255, 0x33, 0x33, 0x33));
     }
 
     private Visibility VisibleIf(InputKind kind) => _kind == kind ? Visibility.Visible : Visibility.Collapsed;
@@ -277,7 +286,9 @@ public partial class AddInputWindow : Window
                 case Button button:
                     yield return button;
                     break;
-                case Decorator { Child: Button wrapped }:
+                // WINUI: WinUI has no Decorator base class, so the wrapping Border that
+                // PlanGate.HoverDisabled returns is matched directly.
+                case Border { Child: Button wrapped }:
                     yield return wrapped;
                     break;
             }
@@ -395,37 +406,41 @@ public partial class AddInputWindow : Window
     private static string DiscoverHost(string kind, string query = "") =>
         CurrentBackend?.Discover(kind, query) ?? "";
 
-    private void Colour_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void Colour_Changed(object sender, RangeBaseValueChangedEventArgs e)
     {
         if (ColourPreview is null)
             return;
         var r = (byte)RSlider.Value;
         var g = (byte)GSlider.Value;
         var b = (byte)BSlider.Value;
-        ColourPreview.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+        ColourPreview.Background = new SolidColorBrush(Color.FromArgb(255, r, g, b));
     }
 
-    private void BrowseStill_Click(object sender, RoutedEventArgs e)
+    private async void BrowseStill_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff" };
-        if (dialog.ShowDialog(this) == true)
-            StillPath.Text = dialog.FileName;
+        // WINUI: WinUI pickers are async where Microsoft.Win32's dialogs were blocking.
+        var path = await FilePicker.PickOpenAsync(this, ["*.png", "*.jpg", "*.jpeg", "*.bmp", "*.tif", "*.tiff"]);
+        if (!string.IsNullOrEmpty(path))
+            StillPath.Text = path;
     }
 
-    private void BrowseVideo_Click(object sender, RoutedEventArgs e)
+    private async void BrowseVideo_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "Video|*.mp4;*.mov;*.mkv;*.avi;*.wmv;*.mxf|All|*.*" };
-        if (dialog.ShowDialog(this) == true)
-            VideoPath.Text = dialog.FileName;
+        // WINUI: "*" is the WinRT picker's spelling of WPF's trailing "All|*.*" filter.
+        var path = await FilePicker.PickOpenAsync(
+            this,
+            ["*.mp4", "*.mov", "*.mkv", "*.avi", "*.wmv", "*.mxf", "*"]);
+        if (!string.IsNullOrEmpty(path))
+            VideoPath.Text = path;
     }
 
-    private void StillRecent_DoubleClick(object sender, MouseButtonEventArgs e)
+    private void StillRecent_DoubleClick(object sender, DoubleTappedRoutedEventArgs e)
     {
         if (StillRecent.SelectedItem is string path)
             StillPath.Text = path;
     }
 
-    private void VideoRecent_DoubleClick(object sender, MouseButtonEventArgs e)
+    private void VideoRecent_DoubleClick(object sender, DoubleTappedRoutedEventArgs e)
     {
         if (VideoRecent.SelectedItem is string path)
             VideoPath.Text = path;
@@ -436,7 +451,7 @@ public partial class AddInputWindow : Window
     private async void RefreshOmt()
     {
         var text = await Task.Run(() => DiscoverHost("omt"));
-        if (!Dispatcher.CheckAccess())
+        if (!DispatcherQueue.HasThreadAccess)
             return;
         OmtList.ItemsSource = InputHostDiscovery.Lines(text);
     }
@@ -448,7 +463,7 @@ public partial class AddInputWindow : Window
         if (NdiStatus is not null)
             NdiStatus.Text = "Discovering…";
         var text = await Task.Run(() => DiscoverHost("ndi"));
-        if (!Dispatcher.CheckAccess())
+        if (!DispatcherQueue.HasThreadAccess)
             return;
         NdiList.ItemsSource = InputHostDiscovery.Lines(text);
         if (NdiStatus is null)
@@ -477,7 +492,7 @@ public partial class AddInputWindow : Window
         try
         {
             var payload = await Task.Run(() => DiscoverHost("uvc"));
-            if (!Dispatcher.CheckAccess())
+            if (!DispatcherQueue.HasThreadAccess)
                 return;
             UvcList.ItemsSource = InputHostDiscovery.Captures(payload)
                 .Select(item => new CameraItem(item.Name, item.Id))
@@ -499,7 +514,7 @@ public partial class AddInputWindow : Window
             return;
         var link = camera.Link;
         var payload = await Task.Run(() => DiscoverHost("uvcModes", link));
-        if (!Dispatcher.CheckAccess())
+        if (!DispatcherQueue.HasThreadAccess)
             return;
         if (UvcList.SelectedItem is not CameraItem selected || selected.Link != link)
             return;
@@ -517,7 +532,17 @@ public partial class AddInputWindow : Window
             UvcModeBox.SelectedIndex = 0;
     }
 
-    private void Ok_Click(object sender, RoutedEventArgs e)
+    private void Ok_Click(object sender, RoutedEventArgs e) => Accept();
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Cancel();
+
+    private void Cancel()
+    {
+        Result = false;
+        Close();
+    }
+
+    private void Accept()
     {
         switch (_kind)
         {
@@ -541,7 +566,7 @@ public partial class AddInputWindow : Window
                 ResultPath = StillPath.Text.Trim();
                 if (!File.Exists(ResultPath))
                 {
-                    MessageBox.Show(this, Loc.MissingFile("Still load"), Loc.T("msg.addInput"));
+                    HostMessage.Show(this, Loc.MissingFile("Still load"), Loc.T("msg.addInput"));
                     return;
                 }
                 ResultName = Path.GetFileName(ResultPath);
@@ -553,7 +578,7 @@ public partial class AddInputWindow : Window
                 ResultPath = VideoPath.Text.Trim();
                 if (!File.Exists(ResultPath))
                 {
-                    MessageBox.Show(this, Loc.MissingFile("Video start"), Loc.T("msg.addInput"));
+                    HostMessage.Show(this, Loc.MissingFile("Video start"), Loc.T("msg.addInput"));
                     return;
                 }
                 ResultName = System.IO.Path.GetFileName(ResultPath);
@@ -613,7 +638,7 @@ public partial class AddInputWindow : Window
                     if (AudioMapLeftBox.SelectedItem is not AudioChannelItem left
                         || AudioMapRightBox.SelectedItem is not AudioChannelItem right)
                     {
-                        MessageBox.Show(
+                        HostMessage.Show(
                             this,
                             "ASIO driver reported no input channels.",
                             "Audio Input");
@@ -698,7 +723,9 @@ public partial class AddInputWindow : Window
         if (!string.IsNullOrWhiteSpace(NameBox.Text))
             ResultName = NameBox.Text.Trim();
         ResultTags = _tags?.Selected.ToArray() ?? [];
-        DialogResult = true;
+        // WINUI: DialogResult = true both sets the result and closes the WPF dialog.
+        Result = true;
+        Close();
     }
 
     private void MixTarget_Changed(object sender, SelectionChangedEventArgs e)
@@ -846,7 +873,7 @@ public partial class AddInputWindow : Window
         if (AudioProcessBox is null)
             return;
         var payload = await Task.Run(() => DiscoverHost("audio"));
-        if (!Dispatcher.CheckAccess())
+        if (!DispatcherQueue.HasThreadAccess)
             return;
         AudioProcessBox.Items.Clear();
         foreach (var process in InputHostDiscovery.AudioProcesses(payload))

@@ -1,10 +1,16 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Shapes;
+using CommunityToolkit.WinUI.Controls;
 using Eiviz.Host.I18n;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.Foundation;
+using Windows.UI;
+// WINUI: the Community Toolkit also ships a WrapPanel, so the host's ItemWidth/ItemHeight
+// panel is bound explicitly to keep the route grid of the WPF layout.
+using WrapPanel = Eiviz.Host.Controls.WrapPanel;
 
 namespace Eiviz.Host.Preview;
 
@@ -17,6 +23,7 @@ internal enum MeterKind
 internal sealed class MeterStrip : StackPanel
 {
     private static readonly FontFamily IconFont = new("Segoe MDL2 Assets");
+    private static readonly SolidColorBrush SilverBrush = new(Colors.Silver);
     private const string IconSpeaker = "\uE767";
     private const string IconMute = "\uE74F";
     private const string IconSettings = "\uE713";
@@ -76,6 +83,8 @@ internal sealed class MeterStrip : StackPanel
         var title = new DockPanel { Margin = new Thickness(0, 0, 0, 4), Height = 16 };
         if (showOpen)
         {
+            // WINUI: WinUI's default button minimum height would raise the WPF button
+            // heights, so the strip buttons pin MinHeight=0.
             var gear = new Button
             {
                 Content = IconSettings,
@@ -83,9 +92,10 @@ internal sealed class MeterStrip : StackPanel
                 FontSize = 11,
                 Width = 20,
                 Height = 16,
-                Padding = new Thickness(0),
-                ToolTip = Loc.T("audio.settings")
+                MinHeight = 0,
+                Padding = new Thickness(0)
             };
+            ToolTipService.SetToolTip(gear, Loc.T("audio.settings"));
             gear.Click += (_, _) => OpenRequested?.Invoke(TargetId);
             DockPanel.SetDock(gear, Dock.Right);
             title.Children.Add(gear);
@@ -95,7 +105,7 @@ internal sealed class MeterStrip : StackPanel
             Text = name,
             FontSize = 11,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = Brushes.Silver,
+            Foreground = SilverBrush,
             VerticalAlignment = VerticalAlignment.Center
         });
         Children.Add(title);
@@ -112,7 +122,7 @@ internal sealed class MeterStrip : StackPanel
             Height = BarHeight,
             Width = 18,
             Margin = new Thickness(4, 0, 0, 0),
-            Foreground = Brushes.Silver
+            Foreground = SilverBrush
         };
         _fader.ValueChanged += (_, _) =>
         {
@@ -128,7 +138,7 @@ internal sealed class MeterStrip : StackPanel
         {
             Text = "−∞ dB",
             FontSize = 10,
-            Foreground = Brushes.Silver,
+            Foreground = SilverBrush,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 2, 0, 0)
         };
@@ -140,18 +150,15 @@ internal sealed class MeterStrip : StackPanel
             FontSize = 12,
             Width = 26,
             Height = 22,
+            MinHeight = 0,
             Margin = new Thickness(0, 0, 2, 0),
-            IsChecked = !mute,
-            ToolTip = "Mute"
+            IsChecked = !mute
         };
-        _mute.Click += (_, _) =>
-        {
-            if (_syncing)
-                return;
-            Mute = _mute.IsChecked != true;
-            _mute.Content = MuteGlyph(Mute);
-            FaderChanged?.Invoke(TargetId, Gain, Mute);
-        };
+        ToolTipService.SetToolTip(_mute, "Mute");
+        // WINUI: the WPF handler read IsChecked inside Click; WinUI reports the new state
+        // through Checked/Unchecked, and SyncFrom's IsChecked write is already under _syncing.
+        _mute.Checked += (_, _) => CommitMute();
+        _mute.Unchecked += (_, _) => CommitMute();
         _listen = new Button
         {
             Content = IconHeadphones,
@@ -159,11 +166,12 @@ internal sealed class MeterStrip : StackPanel
             FontSize = 12,
             Width = 26,
             Height = 22,
+            MinHeight = 0,
             Padding = new Thickness(0),
             Margin = new Thickness(0, 4, 0, 0),
-            ToolTip = Loc.T("audio.listen"),
             HorizontalAlignment = HorizontalAlignment.Center
         };
+        ToolTipService.SetToolTip(_listen, Loc.T("audio.listen"));
         _listen.Click += (_, _) => ListenRequested?.Invoke(this);
         SetListening(false);
         if (showListen)
@@ -175,11 +183,8 @@ internal sealed class MeterStrip : StackPanel
         }
         if (showOpen)
         {
-            MouseLeftButtonDown += (_, e) =>
-            {
-                if (e.ClickCount == 2)
-                    OpenRequested?.Invoke(TargetId);
-            };
+            // WINUI: MouseLeftButtonDown has no ClickCount; a double tap is DoubleTapped.
+            DoubleTapped += (_, _) => OpenRequested?.Invoke(TargetId);
         }
     }
 
@@ -212,6 +217,15 @@ internal sealed class MeterStrip : StackPanel
         _right.Height = Math.Max(1, BarHeight * _rightPeak);
         var peak = Math.Max(_leftDb, _rightDb);
         _dbText.Text = float.IsNegativeInfinity(peak) ? "−∞ dB" : $"{peak:0} dB";
+    }
+
+    private void CommitMute()
+    {
+        if (_syncing)
+            return;
+        Mute = _mute.IsChecked != true;
+        _mute.Content = MuteGlyph(Mute);
+        FaderChanged?.Invoke(TargetId, Gain, Mute);
     }
 
     private static float ToMeter(float linear)
@@ -260,10 +274,11 @@ internal sealed class MeterStrip : StackPanel
                 {
                     Width = 44,
                     Height = 22,
+                    MinHeight = 0,
                     Margin = new Thickness(0, 0, 2, 2),
-                    Padding = new Thickness(0),
-                    ToolTip = Loc.Format("audio.routeTip", unit.Name)
+                    Padding = new Thickness(0)
                 };
+                ToolTipService.SetToolTip(button, Loc.Format("audio.routeTip", unit.Name));
                 PaintRoute(button, RouteShown(unitId), unit.Id);
                 button.Click += (_, _) => ToggleRoute(button, unitId);
                 _routes.Children.Add(button);
@@ -295,7 +310,7 @@ internal sealed class MeterStrip : StackPanel
     public void SetListening(bool on)
     {
         OnOffLook.Apply(_listen, on);
-        _listen.ToolTip = Loc.T(on ? "audio.listening" : "audio.listen");
+        ToolTipService.SetToolTip(_listen, Loc.T(on ? "audio.listening" : "audio.listen"));
     }
 
     private static void PaintRoute(Button button, bool on, ulong unitId)
@@ -325,14 +340,14 @@ internal sealed class MeterStrip : StackPanel
             X2 = 22,
             Y1 = y,
             Y2 = y,
-            Stroke = new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88)),
+            Stroke = new SolidColorBrush(Color.FromArgb(255, 0x88, 0x88, 0x88)),
             StrokeThickness = 1
         };
         var text = new TextBlock
         {
             Text = label,
             FontSize = 9,
-            Foreground = new SolidColorBrush(Color.FromRgb(0xAA, 0xAA, 0xAA))
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 0xAA, 0xAA, 0xAA))
         };
         Canvas.SetTop(text, Math.Max(0, y - 7));
         canvas.Children.Add(line);
@@ -346,19 +361,23 @@ internal sealed class MeterStrip : StackPanel
         {
             Width = 10,
             Height = BarHeight,
-            Background = new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x22)),
+            Background = new SolidColorBrush(Color.FromArgb(255, 0x22, 0x22, 0x22)),
             Margin = new Thickness(2, 0, 2, 0),
             VerticalAlignment = VerticalAlignment.Bottom
         };
-        var canvas = new Canvas { Width = 10, Height = BarHeight };
+        // WINUI: WinUI's Canvas has no Bottom attached property, so the fill bar is
+        // bottom-aligned in a Grid and the scale markers are drawn over it in a Canvas.
+        var grid = new Grid { Width = 10, Height = BarHeight };
         fill.Width = 10;
-        Canvas.SetBottom(fill, 0);
-        canvas.Children.Add(fill);
+        fill.VerticalAlignment = VerticalAlignment.Bottom;
+        grid.Children.Add(fill);
+        var canvas = new Canvas { Width = 10, Height = BarHeight };
         var zero = MarkerLine(0);
         var twenty = MarkerLine(-20);
         canvas.Children.Add(zero);
         canvas.Children.Add(twenty);
-        track.Child = canvas;
+        grid.Children.Add(canvas);
+        track.Child = grid;
         return track;
     }
 
@@ -384,9 +403,9 @@ internal sealed class MeterStrip : StackPanel
             StartPoint = new Point(0, 1),
             EndPoint = new Point(0, 0)
         };
-        brush.GradientStops.Add(new GradientStop(Color.FromRgb(0x43, 0xA0, 0x47), 0));
-        brush.GradientStops.Add(new GradientStop(Color.FromRgb(0xF9, 0xA8, 0x25), 0.72));
-        brush.GradientStops.Add(new GradientStop(Color.FromRgb(0xC6, 0x28, 0x28), 1));
+        brush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(255, 0x43, 0xA0, 0x47), Offset = 0 });
+        brush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(255, 0xF9, 0xA8, 0x25), Offset = 0.72 });
+        brush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(255, 0xC6, 0x28, 0x28), Offset = 1 });
         return brush;
     }
 

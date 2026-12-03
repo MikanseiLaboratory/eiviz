@@ -1,12 +1,11 @@
 using System.Diagnostics;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Navigation;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Eiviz.Host.I18n;
 
 namespace Eiviz.Host.Dialogs;
 
-public partial class PreferencesWindow : Window
+public sealed partial class PreferencesWindow : Window, IModalDialog
 {
     private readonly AppLanguage _originalLanguage = AppPrefs.Current.Language;
     private readonly AppThemeMode _originalTheme = AppPrefs.Current.Theme;
@@ -15,9 +14,15 @@ public partial class PreferencesWindow : Window
     private bool _accepted;
     private bool _suppress;
 
-    public PreferencesWindow()
+    public PreferencesWindow(Window? owner)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 640, 520);
+        HostWindows.CenterOnOwner(this, owner);
+        // WINUI: Window.Title is not a DependencyObject property, so the WPF binding becomes an assignment.
+        Title = Loc.T("prefs.title");
         _suppress = true;
         SelectTag(LanguageBox, AppPrefs.Current.Language.ToString());
         SelectTag(ThemeBox, AppPrefs.Current.Theme.ToString());
@@ -43,6 +48,9 @@ public partial class PreferencesWindow : Window
         };
     }
 
+    /// <summary>WPF's <c>DialogResult</c>; <see cref="ModalHost"/> reports it to the caller.</summary>
+    public bool? Result { get; set; }
+
     public bool RendererChanged => AppPrefs.Current.Renderer != _originalRenderer;
     public bool RemoteOmtDecodeChanged => AppPrefs.Current.RemoteOmtUseGpu != _originalRemoteOmtUseGpu;
     public bool ConnectionChanged => false;
@@ -52,21 +60,27 @@ public partial class PreferencesWindow : Window
         if (_suppress)
             return;
         Apply(ReadLanguage(), ReadTheme(), AppPrefs.Current.Renderer);
+        // WINUI: the WPF title was a binding to Loc.Source, so it followed the language switch.
+        Title = Loc.T("prefs.title");
         BindDocsLink();
     }
 
-    private void Ok_Click(object sender, RoutedEventArgs e)
+    private void Ok_Click(object sender, RoutedEventArgs e) => Accept();
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Cancel();
+
+    private void Accept()
     {
         var renderer = ReadRenderer();
         if (renderer != _originalRenderer)
         {
-            var confirm = MessageBox.Show(
+            var confirm = HostMessage.Show(
                 this,
                 Loc.T("prefs.rendererConfirm"),
                 Loc.T("prefs.renderer"),
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Warning);
-            if (confirm != MessageBoxResult.OK)
+                HostMessageButtons.OkCancel,
+                HostMessageIcon.Warning);
+            if (confirm != HostMessageResult.Ok)
                 return;
         }
         Apply(ReadLanguage(), ReadTheme(), renderer);
@@ -86,7 +100,14 @@ public partial class PreferencesWindow : Window
         }
         AppPrefs.Current.Save();
         _accepted = true;
-        DialogResult = true;
+        Result = true;
+        Close();
+    }
+
+    private void Cancel()
+    {
+        Result = false;
+        Close();
     }
 
     private AppLanguage ReadLanguage()
@@ -128,7 +149,8 @@ public partial class PreferencesWindow : Window
         AppPrefs.Current.Save();
         Loc.Apply(language);
         ThemeService.Apply(theme);
-        if (Application.Current.MainWindow is MainWindow window)
+        // WINUI: Application.Current.MainWindow does not exist; the App instance holds the window.
+        if ((Application.Current as App)?.MainWindow is MainWindow window)
             window.ApplyEditionTitle();
     }
 
@@ -139,11 +161,7 @@ public partial class PreferencesWindow : Window
         DocsLinkText.Text = url;
     }
 
-    private void AboutLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
-    {
-        Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-        e.Handled = true;
-    }
+    // WINUI: Hyperlink opens NavigateUri itself, so AboutLink_RequestNavigate has no WinUI equivalent.
 
     private void OpenNotices_Click(object sender, RoutedEventArgs e)
     {

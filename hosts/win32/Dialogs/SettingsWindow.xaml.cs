@@ -6,8 +6,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.UI;
+using CommunityToolkit.WinUI.Controls;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 using Eiviz.Host.Media;
@@ -15,18 +21,30 @@ using Eiviz.Host.Preview;
 
 namespace Eiviz.Host.Dialogs;
 
-public partial class SettingsWindow : Window
+public sealed partial class SettingsWindow : Window, IModalDialog
 {
     private Session _session => ((App)Application.Current).Session;
+    private readonly Window? _owner;
+    /// <summary>WPF's <c>DialogResult</c>; <see cref="ModalHost"/> reports it to the caller.</summary>
+    public bool? Result { get; set; }
     /// <summary>The settings as they were when this dialog opened.</summary>
     public SessionSettings OpenedWith { get; }
     private ulong _nextOutputId;
     private HttpListener? _licenseReturn;
     private CancellationTokenSource? _licenseReturnCancel;
 
-    public SettingsWindow(Session session, int category = 0)
+    public SettingsWindow(Window? owner, Session session, int category = 0)
     {
         InitializeComponent();
+        // WINUI: WinUI has no Owner, Width/Height or WindowStartupLocation; the host helpers
+        // map those onto AppWindow, and Title is set here because Window.Title is not a
+        // dependency property and therefore cannot take the {host:Loc} binding.
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 820, 560);
+        HostWindows.CenterOnOwner(this, owner);
+        Title = Loc.T("settings.title");
+        _owner = owner;
         Closed += (_, _) => StopLicenseReturn();
         if (category > 0 && category < CategoryList.Items.Count)
             CategoryList.SelectedIndex = category;
@@ -159,7 +177,8 @@ public partial class SettingsWindow : Window
         var index = CategoryList.SelectedIndex;
         if (index == 3 && !PlanGate.EncodeSettingsOpen)
         {
-            if (IsVisible)
+            // WINUI: Window.IsVisible does not exist; the AppWindow carries it.
+            if (AppWindow.IsVisible)
                 PlanGate.Tip(this, "msg.planEncodeSettings");
             _suppressCategory = true;
             CategoryList.SelectedIndex = _categoryIndex;
@@ -206,7 +225,12 @@ public partial class SettingsWindow : Window
     private void LicenseCopy_Click(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrEmpty(LicenseFingerprintBox.Text))
-            Clipboard.SetText(LicenseFingerprintBox.Text);
+        {
+            // WINUI: there is no Clipboard.SetText; pack the text into a DataPackage.
+            var data = new DataPackage();
+            data.SetText(LicenseFingerprintBox.Text);
+            Clipboard.SetContent(data);
+        }
     }
 
     private void LicenseOpen_Click(object sender, RoutedEventArgs e)
@@ -244,7 +268,10 @@ public partial class SettingsWindow : Window
         var cancel = new CancellationTokenSource();
         _licenseReturn = listener;
         _licenseReturnCancel = cancel;
-        _ = Task.Run(() => AcceptLicenseReturn(listener, cancel.Token));
+        // WINUI: the window's DispatcherQueue is captured on the UI thread; the HttpListener
+        // loop runs on a worker and posts back through it.
+        var queue = this.DispatcherQueue;
+        _ = Task.Run(() => AcceptLicenseReturn(listener, cancel.Token, queue));
         return $"http://127.0.0.1:{port}/callback";
     }
 
@@ -256,7 +283,7 @@ public partial class SettingsWindow : Window
         _licenseReturnCancel = null;
     }
 
-    private void AcceptLicenseReturn(HttpListener listener, CancellationToken cancel)
+    private void AcceptLicenseReturn(HttpListener listener, CancellationToken cancel, DispatcherQueue queue)
     {
         try
         {
@@ -267,14 +294,21 @@ public partial class SettingsWindow : Window
                 var code = -1;
                 if (!string.IsNullOrWhiteSpace(ticket))
                 {
-                    Dispatcher.Invoke(() =>
+                    // WINUI: Dispatcher.Invoke has no equivalent; post to the window's queue and
+                    // wait for it, because the redirect below reports the install result.
+                    var installed = new TaskCompletionSource<int>();
+                    if (queue.TryEnqueue(() =>
                     {
-                        code = MixerNative.LicenseInstall(ticket.Trim());
+                        var result = MixerNative.LicenseInstall(ticket.Trim());
                         LicenseTicketBox.Text = ticket.Trim();
                         RefreshLicense();
-                        if (code == 0)
+                        if (result == 0)
                             RebuildOutputs();
-                    });
+                        installed.TrySetResult(result);
+                    }))
+                    {
+                        code = installed.Task.GetAwaiter().GetResult();
+                    }
                 }
                 // Bounce the browser back to the license site so the operator sees the
                 // result on the page they came from instead of a stray localhost tab.
@@ -293,8 +327,8 @@ public partial class SettingsWindow : Window
     private void RefreshLicense()
     {
         LicenseEditionText.Text = MainWindow.CurrentEdition() ?? "-";
-        if (Owner is MainWindow owner)
-            owner.ApplyEditionTitle();
+        if (_owner is MainWindow main)
+            main.ApplyEditionTitle();
         var status = MixerNative.QueryLicenseStatus(out var ticketId);
         if (status is null)
         {
@@ -345,37 +379,40 @@ public partial class SettingsWindow : Window
         WebApiPasswordBox.Password = "";
     }
 
-    private void PickPreviewColor_Click(object sender, RoutedEventArgs e)
+    private async void PickPreviewColor_Click(object sender, RoutedEventArgs e)
     {
-        if (PickColor("Preview color", Settings.PreviewColor) is { } color)
+        if (await PickColor("Preview color", Settings.PreviewColor) is { } color)
         {
             Settings.PreviewColor = color;
             PaintBusColors();
         }
     }
 
-    private void PickProgramColor_Click(object sender, RoutedEventArgs e)
+    private async void PickProgramColor_Click(object sender, RoutedEventArgs e)
     {
-        if (PickColor("Program color", Settings.ProgramColor) is { } color)
+        if (await PickColor("Program color", Settings.ProgramColor) is { } color)
         {
             Settings.ProgramColor = color;
             PaintBusColors();
         }
     }
 
-    private void PickInactiveColor_Click(object sender, RoutedEventArgs e)
+    private async void PickInactiveColor_Click(object sender, RoutedEventArgs e)
     {
-        if (PickColor("Inactive color", Settings.InactiveColor) is { } color)
+        if (await PickColor("Inactive color", Settings.InactiveColor) is { } color)
         {
             Settings.InactiveColor = color;
             PaintBusColors();
         }
     }
 
-    private RgbColor? PickColor(string title, RgbColor current)
+    // WINUI: ShowDialog blocks in WPF; ModalHost.ShowAsync is awaited instead, so the picker
+    // helpers return a Task and their handlers are async void.
+    private async Task<RgbColor?> PickColor(string title, RgbColor current)
     {
-        var dialog = new ColorPickWindow(title, current) { Owner = this };
-        return dialog.ShowDialog() == true ? dialog.Result : null;
+        // WINUI: a WinUI window has no Owner property; the owner is passed to the constructor.
+        var dialog = new ColorPickWindow(this, title, current);
+        return await ModalHost.ShowAsync(this, dialog) == true ? dialog.Result : null;
     }
 
     private void PaintBusColors()
@@ -461,7 +498,7 @@ public partial class SettingsWindow : Window
         var bus = Headphone;
         var box = new Border
         {
-            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x44, 0x44, 0x44)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(255, 0x44, 0x44, 0x44)),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(8),
             Margin = new Thickness(0, 0, 0, 8)
@@ -516,8 +553,8 @@ public partial class SettingsWindow : Window
                 bus.MapRight = value;
         };
         var mapVisible = bus.DeviceKind == AudioDeviceKind.None ? Visibility.Collapsed : Visibility.Visible;
-        var leftLabel = new TextBlock { Text = "L ch", Foreground = System.Windows.Media.Brushes.Silver, Margin = new Thickness(0, 0, 8, 2), Visibility = mapVisible };
-        var rightLabel = new TextBlock { Text = "R ch", Foreground = System.Windows.Media.Brushes.Silver, Margin = new Thickness(0, 0, 8, 2), Visibility = mapVisible };
+        var leftLabel = new TextBlock { Text = "L ch", Foreground = new SolidColorBrush(Colors.Silver), Margin = new Thickness(0, 0, 8, 2), Visibility = mapVisible };
+        var rightLabel = new TextBlock { Text = "R ch", Foreground = new SolidColorBrush(Colors.Silver), Margin = new Thickness(0, 0, 8, 2), Visibility = mapVisible };
         left.Visibility = mapVisible;
         right.Visibility = mapVisible;
         Grid.SetRow(kind, 0);
@@ -602,7 +639,7 @@ public partial class SettingsWindow : Window
 
     private void AddMv_Click(object sender, RoutedEventArgs e)
     {
-        if (Owner is MainWindow main)
+        if (_owner is MainWindow main)
             main.OpenNewMultiview(Settings.DefaultMultiviewUnitId);
         RebuildLayouts();
         RebuildOutputs();
@@ -612,26 +649,27 @@ public partial class SettingsWindow : Window
     {
         if (MvList.SelectedItem is not MultiviewLayout layout)
         {
-            if (Owner is MainWindow mainNew)
+            if (_owner is MainWindow mainNew)
                 mainNew.OpenNewMultiview(Settings.DefaultMultiviewUnitId);
             RebuildLayouts();
             return;
         }
-        if (Owner is MainWindow main)
+        if (_owner is MainWindow main)
             main.OpenMultiviewWindow(layout);
     }
 
-    private void EditLayoutTiles_Click(object sender, RoutedEventArgs e)
+    private async void EditLayoutTiles_Click(object sender, RoutedEventArgs e)
     {
         if (MvList.SelectedItem is not MultiviewLayout layout)
             return;
-        var dialog = new MultiviewSlotsWindow(_session, layout) { Owner = this };
-        if (dialog.ShowDialog() != true)
+        // WINUI: a WinUI window has no Owner property; the owner is passed to the constructor.
+        var dialog = new MultiviewSlotsWindow(this, _session, layout);
+        if (await ModalHost.ShowAsync(this, dialog) != true)
             return;
         var unit = MvUnitBox.SelectedItem as MixingUnitEntry ?? _session.Units[0];
         if (App.IsRemote)
         {
-            if (Owner is MainWindow main)
+            if (_owner is MainWindow main)
                 main.RemoteMutate(MutationJson.UpsertMultiview(layout), Loc.T("chrome.multiview"));
             return;
         }
@@ -642,11 +680,11 @@ public partial class SettingsWindow : Window
     {
         if (MvList.SelectedItem is not MultiviewLayout layout)
             return;
-        if (Owner is MainWindow main)
+        if (_owner is MainWindow main)
             main.CloseMultiview(layout.Id);
         if (App.IsRemote)
         {
-            if (Owner is MainWindow remote)
+            if (_owner is MainWindow remote)
                 remote.RemoteMutate(MutationJson.DeleteMultiview(layout.Id), Loc.T("chrome.delete"));
             RebuildLayouts();
             return;
@@ -925,8 +963,9 @@ public partial class SettingsWindow : Window
             {
                 // The mixer can start other kinds; the saved one is not
                 // among them, which is why the stream never started.
-                item.ToolTip = Loc.T("msg.encoderUnavailable");
-                ToolTipService.SetShowOnDisabled(item, true);
+                // WINUI: FrameworkElement has no ToolTip and ToolTipService has no
+                // SetShowOnDisabled; WinUI shows tooltips on disabled items already.
+                ToolTipService.SetToolTip(item, Loc.T("msg.encoderUnavailable"));
             }
             encoderBox.Items.Add(item);
         }
@@ -1030,9 +1069,9 @@ public partial class SettingsWindow : Window
         encoderStack.Children.Add(encoderBox);
         encoderStack.Children.Add(deviceBox);
         var encoderPanel = Metered(Loc.T("settings.encoder"), Loc.T("settings.encoderHint"), meters.Encoder, encoderStack);
-        encoderBox.ToolTip = Loc.T(encoder.Encoder == "MediaFoundation"
+        ToolTipService.SetToolTip(encoderBox, Loc.T(encoder.Encoder == "MediaFoundation"
             ? "settings.encoderHintMediaFoundation"
-            : "settings.encoderHintOpenH264");
+            : "settings.encoderHintOpenH264"));
         var complexityPanel = Metered(Loc.T("settings.complexity"), Loc.T("settings.complexityHint"), meters.Complexity, complexity);
         var refsPanel = Metered(Loc.T("settings.refFrames"), Loc.T("settings.refFramesHint"), meters.Refs, refs);
         var entropyPanel = Metered(Loc.T("settings.entropy"), Loc.T("settings.entropyHint"), meters.Entropy, entropy);
@@ -1050,13 +1089,14 @@ public partial class SettingsWindow : Window
         void ApplyCollapsed()
         {
             var collapsed = encoder.Collapsed;
-            foreach (UIElement child in grid.Children)
+            // WINUI: WinUI's Grid.GetRow takes a FrameworkElement, so the row lookup casts.
+            foreach (var child in grid.Children)
             {
-                if (Grid.GetRow(child) > 0)
-                    child.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+                if (child is FrameworkElement element && Grid.GetRow(element) > 0)
+                    element.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
             }
             toggle.Content = collapsed ? "▸" : "▾";
-            toggle.ToolTip = Loc.T(collapsed ? "settings.encodeExpand" : "settings.encodeCollapse");
+            ToolTipService.SetToolTip(toggle, Loc.T(collapsed ? "settings.encodeExpand" : "settings.encodeCollapse"));
             summary.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
             summary.Text = string.Join(" / ",
                 (size.SelectedItem as ComboBoxItem)?.Content,
@@ -1174,7 +1214,7 @@ public partial class SettingsWindow : Window
     {
         Text = text,
         TextWrapping = TextWrapping.Wrap,
-        Foreground = System.Windows.Media.Brushes.Gray,
+        Foreground = new SolidColorBrush(Colors.Gray),
         Margin = new Thickness(0, 2, 0, 0)
     };
 
@@ -1259,10 +1299,10 @@ public partial class SettingsWindow : Window
     private sealed class ImpactGauge : StackPanel
     {
         private readonly Border[] _pips;
-        private static readonly System.Windows.Media.SolidColorBrush Empty = Frozen(0x33, 0x33, 0x33);
-        private static readonly System.Windows.Media.SolidColorBrush Light = Frozen(0x7D, 0xC8, 0x7D);
-        private static readonly System.Windows.Media.SolidColorBrush Mid = Frozen(0xE0, 0xC3, 0x6A);
-        private static readonly System.Windows.Media.SolidColorBrush Heavy = Frozen(0xE0, 0x78, 0x78);
+        private static readonly SolidColorBrush Empty = Frozen(0x33, 0x33, 0x33);
+        private static readonly SolidColorBrush Light = Frozen(0x7D, 0xC8, 0x7D);
+        private static readonly SolidColorBrush Mid = Frozen(0xE0, 0xC3, 0x6A);
+        private static readonly SolidColorBrush Heavy = Frozen(0xE0, 0x78, 0x78);
 
         public ImpactGauge(int count)
         {
@@ -1295,12 +1335,9 @@ public partial class SettingsWindow : Window
                 _pips[i].Background = i < level ? fill : Empty;
         }
 
-        private static System.Windows.Media.SolidColorBrush Frozen(byte r, byte g, byte b)
-        {
-            var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
-            brush.Freeze();
-            return brush;
-        }
+        // WINUI: WinUI brushes have no Freeze; they are shared as-is, like the WPF originals.
+        private static SolidColorBrush Frozen(byte r, byte g, byte b) =>
+            new(Color.FromArgb(255, r, g, b));
     }
 
     private static void SelectStringTag(ComboBox box, string tag)
@@ -1402,7 +1439,7 @@ public partial class SettingsWindow : Window
 
     private static Border StreamCard() => new()
     {
-        BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x44, 0x44, 0x44)),
+        BorderBrush = new SolidColorBrush(Color.FromArgb(255, 0x44, 0x44, 0x44)),
         BorderThickness = new Thickness(1),
         Padding = new Thickness(8),
         Margin = new Thickness(0, 0, 0, 8)
@@ -1430,7 +1467,7 @@ public partial class SettingsWindow : Window
                 continue;
             var box = new Border
             {
-                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x44, 0x44, 0x44)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(255, 0x44, 0x44, 0x44)),
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(8),
                 Margin = new Thickness(0, 0, 0, 8)
@@ -1500,7 +1537,9 @@ public partial class SettingsWindow : Window
                     output.UseGpu = value;
             };
 
-            var kinds = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+            // WINUI: the host keeps Eiviz.Host.Controls.WrapPanel (the toolkit ships one under
+            // the same name), so the type is spelled out here to keep the two apart.
+            var kinds = new Eiviz.Host.Controls.WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
             AddKind(kinds, output, OutputSourceKind.Input, "Input", index);
             AddKind(kinds, output, OutputSourceKind.Scene, "Scene", index);
             AddKind(kinds, output, OutputSourceKind.MuPreview, "MU PRV", index);
@@ -1525,14 +1564,15 @@ public partial class SettingsWindow : Window
                 Content = "Enabled",
                 IsChecked = output.Enabled && !planBlocked,
                 IsEnabled = !locked && !planBlocked,
-                Foreground = System.Windows.Media.Brushes.White,
+                Foreground = new SolidColorBrush(Colors.White),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 6)
             };
             if (planBlocked)
             {
-                enabled.ToolTip = Loc.T("msg.planDecklinkOutput");
-                ToolTipService.SetShowOnDisabled(enabled, true);
+                // WINUI: FrameworkElement has no ToolTip and ToolTipService has no
+                // SetShowOnDisabled; WinUI shows tooltips on disabled controls already.
+                ToolTipService.SetToolTip(enabled, Loc.T("msg.planDecklinkOutput"));
             }
             else
             {
@@ -1545,7 +1585,7 @@ public partial class SettingsWindow : Window
                 Content = Loc.T("settings.skipEncodeWhenNoReceivers"),
                 IsChecked = output.SkipEncodeWhenNoReceivers,
                 IsEnabled = output.Transport == OutputTransport.Omt,
-                Foreground = System.Windows.Media.Brushes.White,
+                Foreground = new SolidColorBrush(Colors.White),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 6)
             };
@@ -1574,10 +1614,10 @@ public partial class SettingsWindow : Window
                 var url = new TextBox
                 {
                     Text = output.RtmpUrl,
-                    ToolTip = Loc.T("settings.rtmpUrl"),
                     Margin = new Thickness(0, 0, 8, 6),
                     IsEnabled = !locked
                 };
+                ToolTipService.SetToolTip(url, Loc.T("settings.rtmpUrl"));
                 url.TextChanged += (_, _) => output.RtmpUrl = url.Text.Trim();
                 endpoint = url;
             }
@@ -1751,7 +1791,7 @@ public partial class SettingsWindow : Window
             Content = Loc.T("settings.decklinkExternalKey"),
             IsChecked = output.DecklinkExternalKey,
             IsEnabled = !locked,
-            Foreground = System.Windows.Media.Brushes.White,
+            Foreground = new SolidColorBrush(Colors.White),
             Margin = new Thickness(0, 0, 0, 6)
         };
         key.Checked += (_, _) => output.DecklinkExternalKey = true;
@@ -1769,7 +1809,7 @@ public partial class SettingsWindow : Window
             {
                 Text = notice,
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xCC, 0x88, 0x88))
+                Foreground = new SolidColorBrush(Color.FromArgb(255, 0xCC, 0x88, 0x88))
             });
         }
         return stack;
@@ -1817,10 +1857,13 @@ public partial class SettingsWindow : Window
             Settings.NativeApiPort = wsPort;
         Settings.VmixApiUser = WebApiUserBox.Text ?? "";
         Settings.VmixApiPassword = WebApiPasswordBox.Password ?? "";
-        DialogResult = true;
+        // WINUI: WPF's DialogResult = true both remembered the answer and closed; in WinUI
+        // ModalHost reads Result once the dialog closes, so both steps are explicit.
+        Result = true;
+        Close();
     }
 
-    private void AddKind(WrapPanel panel, OutputEntry output, OutputSourceKind kind, string label, int index)
+    private void AddKind(Eiviz.Host.Controls.WrapPanel panel, OutputEntry output, OutputSourceKind kind, string label, int index)
     {
         var radio = new RadioButton
         {
@@ -1828,7 +1871,7 @@ public partial class SettingsWindow : Window
             GroupName = $"out-{index}",
             IsChecked = output.SourceKind == kind,
             IsEnabled = !OnAirLock.Active,
-            Foreground = System.Windows.Media.Brushes.White,
+            Foreground = new SolidColorBrush(Colors.White),
             Margin = new Thickness(0, 0, 12, 0)
         };
         radio.Checked += (_, _) =>

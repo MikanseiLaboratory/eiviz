@@ -1,7 +1,10 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Media;
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 
 namespace Eiviz.Host.Preview;
 
@@ -13,16 +16,22 @@ internal enum StripLamp
     Fault
 }
 
+/// <summary>
+/// One stream or overlay on/off strip with its lamp colour. WinUI has no
+/// <c>FrameworkElementFactory</c>, so the WPF template built in code is gone; the app-wide
+/// ToggleButton template already draws the same flat lamp, and this control only sets the
+/// brushes and the label.
+/// </summary>
 internal sealed class OverlayStrip : StackPanel
 {
-    static readonly SolidColorBrush WarnBrush = Freeze(Color.FromRgb(0xF9, 0xA8, 0x25));
-    static readonly SolidColorBrush FaultBrush = Freeze(Color.FromRgb(0xC6, 0x28, 0x28));
-    static readonly SolidColorBrush WarnText = Freeze(Color.FromRgb(0x11, 0x11, 0x11));
-    static readonly SolidColorBrush FaultText = Freeze(Colors.White);
+    private static readonly SolidColorBrush WarnBrush = Brush(Color.FromArgb(255, 0xF9, 0xA8, 0x25));
+    private static readonly SolidColorBrush FaultBrush = Brush(Color.FromArgb(255, 0xC6, 0x28, 0x28));
+    private static readonly SolidColorBrush WarnText = Brush(Color.FromArgb(255, 0x11, 0x11, 0x11));
+    private static readonly SolidColorBrush FaultText = Brush(Colors.White);
 
-    readonly ToggleButton _button;
-    StripLamp _lamp = StripLamp.On;
-    string? _tip;
+    private readonly ToggleButton _button;
+    private StripLamp _lamp = StripLamp.On;
+    private string? _tip;
 
     public OverlayStrip(string name, bool enabled, Action<bool> changed)
     {
@@ -34,7 +43,7 @@ internal sealed class OverlayStrip : StackPanel
             Text = name,
             FontSize = 11,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = Brushes.Silver,
+            Foreground = new SolidColorBrush(Colors.Silver),
             Margin = new Thickness(0, 0, 0, 4)
         });
         _button = new ToggleButton
@@ -45,8 +54,7 @@ internal sealed class OverlayStrip : StackPanel
             Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Center,
             Content = enabled ? "ON" : "OFF",
-            FontSize = 11,
-            Style = LampStyle()
+            FontSize = 11
         };
         var ready = false;
         _button.Checked += (_, _) =>
@@ -78,18 +86,18 @@ internal sealed class OverlayStrip : StackPanel
             return;
         _lamp = lamp;
         _tip = tip;
-        _button.ToolTip = string.IsNullOrWhiteSpace(tip) ? null : tip;
+        ToolTipService.SetToolTip(_button, string.IsNullOrWhiteSpace(tip) ? null : tip);
         Paint();
     }
 
-    void Paint()
+    private void Paint()
     {
         var on = _button.IsChecked == true && _lamp != StripLamp.Off;
         if (!on)
         {
-            _button.Background = Brush("ToggleOffBackground");
-            _button.BorderBrush = Brush("ToggleOffBorder");
-            _button.Foreground = Brush("ToggleOffForeground");
+            _button.Background = ThemeLookup.Brush("ToggleOffBackground");
+            _button.BorderBrush = ThemeLookup.Brush("ToggleOffBorder");
+            _button.Foreground = ThemeLookup.Brush("ToggleOffForeground");
             _button.FontWeight = FontWeights.Normal;
             return;
         }
@@ -107,50 +115,12 @@ internal sealed class OverlayStrip : StackPanel
                 _button.Foreground = FaultText;
                 break;
             default:
-                _button.Background = Brush("ToggleOnBackground");
-                _button.BorderBrush = Brush("ToggleOnBorder");
-                _button.Foreground = Brush("ToggleOnForeground");
+                _button.Background = ThemeLookup.Brush("ToggleOnBackground");
+                _button.BorderBrush = ThemeLookup.Brush("ToggleOnBorder");
+                _button.Foreground = ThemeLookup.Brush("ToggleOnForeground");
                 break;
         }
     }
 
-    static Brush Brush(string key)
-    {
-        if (Application.Current?.TryFindResource(key) is Brush brush)
-            return brush;
-        return Brushes.Gray;
-    }
-
-    static SolidColorBrush Freeze(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
-
-    static Style LampStyle()
-    {
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(Control.Background))
-        {
-            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent)
-        });
-        border.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding(nameof(Control.BorderBrush))
-        {
-            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent)
-        });
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-        border.AppendChild(presenter);
-        var template = new ControlTemplate(typeof(ToggleButton)) { VisualTree = border };
-        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.5));
-        template.Triggers.Add(disabled);
-        var style = new Style(typeof(ToggleButton));
-        style.Setters.Add(new Setter(Control.TemplateProperty, template));
-        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
-        return style;
-    }
+    private static SolidColorBrush Brush(Color color) => new(color);
 }

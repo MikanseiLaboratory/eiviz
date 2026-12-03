@@ -1,18 +1,22 @@
-using System.Windows;
-using System.Windows.Controls;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Eiviz.Host.Interop;
 using Eiviz.Host.Media;
 
 namespace Eiviz.Host.Dialogs;
 
-public partial class MixingUnitWindow : Window
+public sealed partial class MixingUnitWindow : Window, IModalDialog
 {
     private readonly List<(uint Kind, string Id, string Name)> _devices;
     private bool _filling;
 
-    public MixingUnitWindow(MixingUnitEntry unit)
+    public MixingUnitWindow(Window? owner, MixingUnitEntry unit)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 460, 640);
+        HostWindows.CenterOnOwner(this, owner);
         _devices = AudioGraphSync.EnumerateDevices(0)
             .Where(device => device.Direction != 1)
             .Select(device => (device.Kind, device.Id, device.Name))
@@ -49,6 +53,17 @@ public partial class MixingUnitWindow : Window
 
     public MixingUnitEntry Result { get; }
 
+    // WINUI: the entry returned to the caller is already called Result, so the modal flag is an
+    // explicit interface implementation and ModalHost still reads it through IModalDialog.
+    private bool? _modalResult;
+
+    /// <summary>WPF's <c>DialogResult</c>; <see cref="ModalHost"/> reports it to the caller.</summary>
+    bool? IModalDialog.Result
+    {
+        get => _modalResult;
+        set => _modalResult = value;
+    }
+
     private void Kind_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_filling || DeviceBox is null)
@@ -68,7 +83,11 @@ public partial class MixingUnitWindow : Window
         FillMaps(Result.Audio.MapLeft, Result.Audio.MapRight);
     }
 
-    private void Ok_Click(object sender, RoutedEventArgs e)
+    private void Ok_Click(object sender, RoutedEventArgs e) => Accept();
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Cancel();
+
+    private void Accept()
     {
         if (!uint.TryParse(WidthBox.Text, out var width) || width == 0)
             return;
@@ -89,7 +108,14 @@ public partial class MixingUnitWindow : Window
         Result.Audio.MapRight = ReadMap(RightBox, Result.Audio.MapRight);
         if (LinkBox.SelectedItem is ComboBoxItem link && link.Tag is string linkTag)
             Result.AudioLink = linkTag == "independent" ? AudioLinkMode.Independent : AudioLinkMode.Follow;
-        DialogResult = true;
+        ((IModalDialog)this).Result = true;
+        Close();
+    }
+
+    private void Cancel()
+    {
+        ((IModalDialog)this).Result = false;
+        Close();
     }
 
     private void FillDevices(string deviceId)

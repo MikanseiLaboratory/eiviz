@@ -1,101 +1,108 @@
-<Window x:Class="Eiviz.Host.Dialogs.PreferencesWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:i18n="clr-namespace:Eiviz.Host.I18n"
-        xmlns:controls="clr-namespace:Eiviz.Host.Controls"
-        Title="{Binding [prefs.title], Source={x:Static i18n:Loc.Source}}"
-        Height="520" Width="640"
-        WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource DialogBackground}" Foreground="{DynamicResource TextForeground}">
-    <DockPanel>
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="16" HorizontalAlignment="Right">
-            <Button Content="{Binding [dialog.ok], Source={x:Static i18n:Loc.Source}}" Width="88" IsDefault="True" Click="Ok_Click"/>
-            <Button Content="{Binding [dialog.cancel], Source={x:Static i18n:Loc.Source}}" Width="88" Margin="8,0,0,0" IsCancel="True"/>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WINUI: Window.Title cannot be bound (Window is not a DependencyObject); the constructor sets it from Loc.T. -->
+<Window
+    x:Class="Eiviz.Host.Dialogs.PreferencesWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:fields="using:Eiviz.Host.Controls"
+    xmlns:host="using:Eiviz.Host"
+    xmlns:input="using:Microsoft.UI.Xaml.Input">
+    <controls:DockPanel Background="{ThemeResource DialogBackground}">
+        <StackPanel controls:DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="16" HorizontalAlignment="Right">
+            <!-- WINUI: Button has no IsDefault/IsCancel; accelerators keep Enter and Escape meaning the same. -->
+            <Button Content="{host:LocExtension Key=dialog.ok}" Width="88" Click="Ok_Click">
+                <Button.KeyboardAccelerators>
+                    <input:KeyboardAccelerator Key="Enter"/>
+                </Button.KeyboardAccelerators>
+            </Button>
+            <Button Content="{host:LocExtension Key=dialog.cancel}" Width="88" Margin="8,0,0,0" Click="Cancel_Click">
+                <Button.KeyboardAccelerators>
+                    <input:KeyboardAccelerator Key="Escape"/>
+                </Button.KeyboardAccelerators>
+            </Button>
         </StackPanel>
         <ScrollViewer Margin="20" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="{Binding [prefs.language], Source={x:Static i18n:Loc.Source}}"/>
+                <TextBlock Text="{host:LocExtension Key=prefs.language}"/>
                 <ComboBox x:Name="LanguageBox" Margin="0,4,0,12" Width="220" HorizontalAlignment="Left"
                           SelectionChanged="PrefsChanged">
-                    <ComboBoxItem Content="{Binding [prefs.english], Source={x:Static i18n:Loc.Source}}" Tag="En"/>
-                    <ComboBoxItem Content="{Binding [prefs.japanese], Source={x:Static i18n:Loc.Source}}" Tag="Ja"/>
+                    <ComboBoxItem Content="{host:LocExtension Key=prefs.english}" Tag="En"/>
+                    <ComboBoxItem Content="{host:LocExtension Key=prefs.japanese}" Tag="Ja"/>
                 </ComboBox>
-                <TextBlock Text="{Binding [prefs.theme], Source={x:Static i18n:Loc.Source}}"/>
+                <TextBlock Text="{host:LocExtension Key=prefs.theme}"/>
                 <ComboBox x:Name="ThemeBox" Margin="0,4,0,16" Width="220" HorizontalAlignment="Left"
                           SelectionChanged="PrefsChanged">
-                    <ComboBoxItem Content="{Binding [prefs.themeDark], Source={x:Static i18n:Loc.Source}}" Tag="Dark"/>
-                    <ComboBoxItem Content="{Binding [prefs.themeLight], Source={x:Static i18n:Loc.Source}}" Tag="Light"/>
-                    <ComboBoxItem Content="{Binding [prefs.themeSystem], Source={x:Static i18n:Loc.Source}}" Tag="System"/>
+                    <ComboBoxItem Content="{host:LocExtension Key=prefs.themeDark}" Tag="Dark"/>
+                    <ComboBoxItem Content="{host:LocExtension Key=prefs.themeLight}" Tag="Light"/>
+                    <ComboBoxItem Content="{host:LocExtension Key=prefs.themeSystem}" Tag="System"/>
                 </ComboBox>
-                <TextBlock Text="{Binding [prefs.renderer], Source={x:Static i18n:Loc.Source}}"/>
+                <TextBlock Text="{host:LocExtension Key=prefs.renderer}"/>
                 <ComboBox x:Name="RendererBox" Margin="0,4,0,8" Width="280" HorizontalAlignment="Left">
-                    <ComboBoxItem Content="{Binding [prefs.rendererAuto], Source={x:Static i18n:Loc.Source}}" Tag="Auto"/>
+                    <ComboBoxItem Content="{host:LocExtension Key=prefs.rendererAuto}" Tag="Auto"/>
                     <ComboBoxItem Content="Direct3D 12" Tag="Dx12"/>
                     <ComboBoxItem Content="Vulkan" Tag="Vulkan"/>
                 </ComboBox>
-                <TextBlock Margin="0,0,0,16" TextWrapping="Wrap" Foreground="{DynamicResource DimForeground}"
-                           Text="{Binding [prefs.rendererHelp], Source={x:Static i18n:Loc.Source}}"/>
+                <TextBlock Margin="0,0,0,16" TextWrapping="Wrap" Foreground="{ThemeResource DimForeground}"
+                           Text="{host:LocExtension Key=prefs.rendererHelp}"/>
                 <StackPanel x:Name="RemoteOmtFields">
-                    <TextBlock Text="{Binding [prefs.remoteOmtDecode], Source={x:Static i18n:Loc.Source}}"/>
+                    <TextBlock Text="{host:LocExtension Key=prefs.remoteOmtDecode}"/>
                     <ComboBox x:Name="RemoteOmtDecodeBox" Margin="0,4,0,8" Width="220" HorizontalAlignment="Left">
-                        <ComboBoxItem Content="{Binding [prefs.remoteOmtDecodeCpu], Source={x:Static i18n:Loc.Source}}" Tag="Cpu"/>
-                        <ComboBoxItem Content="{Binding [prefs.remoteOmtDecodeGpu], Source={x:Static i18n:Loc.Source}}" Tag="Gpu"/>
+                        <ComboBoxItem Content="{host:LocExtension Key=prefs.remoteOmtDecodeCpu}" Tag="Cpu"/>
+                        <ComboBoxItem Content="{host:LocExtension Key=prefs.remoteOmtDecodeGpu}" Tag="Gpu"/>
                     </ComboBox>
-                    <TextBlock Margin="0,0,0,16" TextWrapping="Wrap" Foreground="{DynamicResource DimForeground}"
-                               Text="{Binding [prefs.remoteOmtDecodeHelp], Source={x:Static i18n:Loc.Source}}"/>
+                    <TextBlock Margin="0,0,0,16" TextWrapping="Wrap" Foreground="{ThemeResource DimForeground}"
+                               Text="{host:LocExtension Key=prefs.remoteOmtDecodeHelp}"/>
                 </StackPanel>
                 <StackPanel x:Name="RemoteFields">
-                    <TextBlock Text="{Binding [prefs.remoteUrl], Source={x:Static i18n:Loc.Source}}"/>
+                    <TextBlock Text="{host:LocExtension Key=prefs.remoteUrl}"/>
                     <TextBox x:Name="RemoteUrlBox" Margin="0,4,0,8" Width="320" HorizontalAlignment="Left"/>
-                    <TextBlock Text="{Binding [prefs.remoteToken], Source={x:Static i18n:Loc.Source}}"/>
-                    <controls:TokenSecretField x:Name="RemoteTokenBox" Margin="0,4,0,8" HorizontalAlignment="Left"/>
+                    <TextBlock Text="{host:LocExtension Key=prefs.remoteToken}"/>
+                    <fields:TokenSecretField x:Name="RemoteTokenBox" Margin="0,4,0,8" HorizontalAlignment="Left"/>
                 </StackPanel>
                 <StackPanel x:Name="HostListenFields">
-                    <TextBlock Text="{Binding [prefs.apiBind], Source={x:Static i18n:Loc.Source}}"/>
+                    <TextBlock Text="{host:LocExtension Key=prefs.apiBind}"/>
                     <TextBox x:Name="ApiBindBox" Margin="0,4,0,8" Width="220" HorizontalAlignment="Left"/>
-                    <TextBlock Text="{Binding [prefs.apiPort], Source={x:Static i18n:Loc.Source}}"/>
+                    <TextBlock Text="{host:LocExtension Key=prefs.apiPort}"/>
                     <TextBox x:Name="ApiPortBox" Margin="0,4,0,8" Width="220" HorizontalAlignment="Left"/>
-                    <TextBlock Text="{Binding [prefs.apiToken], Source={x:Static i18n:Loc.Source}}"/>
-                    <controls:TokenSecretField x:Name="ApiTokenBox" Margin="0,4,0,8" HorizontalAlignment="Left"/>
-                    <TextBlock Text="{Binding [prefs.mediaDirectory], Source={x:Static i18n:Loc.Source}}"/>
+                    <TextBlock Text="{host:LocExtension Key=prefs.apiToken}"/>
+                    <fields:TokenSecretField x:Name="ApiTokenBox" Margin="0,4,0,8" HorizontalAlignment="Left"/>
+                    <TextBlock Text="{host:LocExtension Key=prefs.mediaDirectory}"/>
                     <TextBox x:Name="MediaDirBox" Margin="0,4,0,8" Width="320" HorizontalAlignment="Left"/>
                 </StackPanel>
-                <TextBlock x:Name="ConnectionHelpBlock" Margin="0,0,0,16" TextWrapping="Wrap" Foreground="{DynamicResource DimForeground}"/>
-                <TextBlock Text="{Binding [prefs.help], Source={x:Static i18n:Loc.Source}}" FontWeight="Bold"/>
+                <TextBlock x:Name="ConnectionHelpBlock" Margin="0,0,0,16" TextWrapping="Wrap" Foreground="{ThemeResource DimForeground}"/>
+                <TextBlock Text="{host:LocExtension Key=prefs.help}" FontWeight="Bold"/>
                 <TextBlock Margin="0,8,0,16">
                     <Hyperlink x:Name="DocsLink"
-                               RequestNavigate="AboutLink_RequestNavigate"
-                               Foreground="{DynamicResource TextForeground}">
+                               Foreground="{ThemeResource TextForeground}">
                         <Run x:Name="DocsLinkText"/>
                     </Hyperlink>
                 </TextBlock>
-                <TextBlock Text="{Binding [about.name], Source={x:Static i18n:Loc.Source}}" FontSize="18" FontWeight="Bold"/>
+                <TextBlock Text="{host:LocExtension Key=about.name}" FontSize="18" FontWeight="Bold"/>
                 <TextBlock x:Name="AboutVersion" Margin="0,8,0,0"/>
                 <TextBlock Margin="0,8,0,0" TextWrapping="Wrap"
-                           Text="{Binding [about.blurb], Source={x:Static i18n:Loc.Source}}"/>
+                           Text="{host:LocExtension Key=about.blurb}"/>
                 <TextBlock Margin="0,8,0,0"
-                           Text="{Binding [about.author], Source={x:Static i18n:Loc.Source}}"/>
+                           Text="{host:LocExtension Key=about.author}"/>
                 <TextBlock Margin="0,8,0,0">
                     <Hyperlink NavigateUri="https://github.com/MikanseiLaboratory/eiviz"
-                               RequestNavigate="AboutLink_RequestNavigate"
-                               Foreground="{DynamicResource TextForeground}">
+                               Foreground="{ThemeResource TextForeground}">
                         https://github.com/MikanseiLaboratory/eiviz
                     </Hyperlink>
                 </TextBlock>
                 <TextBlock Margin="0,4,0,0">
                     <Hyperlink NavigateUri="https://mikanseilaboratory.github.io/"
-                               RequestNavigate="AboutLink_RequestNavigate"
-                               Foreground="{DynamicResource TextForeground}">
+                               Foreground="{ThemeResource TextForeground}">
                         https://mikanseilaboratory.github.io/
                     </Hyperlink>
                 </TextBlock>
                 <TextBlock Margin="0,12,0,0" FontWeight="Bold"
-                           Text="{Binding [about.openSource], Source={x:Static i18n:Loc.Source}}"/>
-                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource DimForeground}"
-                           Text="{Binding [about.license], Source={x:Static i18n:Loc.Source}}"/>
-                <Button Content="THIRD_PARTY_NOTICES.md" Width="220" Height="28" Margin="0,12,0,0"
+                           Text="{host:LocExtension Key=about.openSource}"/>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{ThemeResource DimForeground}"
+                           Text="{host:LocExtension Key=about.license}"/>
+                <Button Content="THIRD_PARTY_NOTICES.md" Width="220" Height="28" MinHeight="0" Margin="0,12,0,0"
                         HorizontalAlignment="Left" Click="OpenNotices_Click"/>
             </StackPanel>
         </ScrollViewer>
-    </DockPanel>
+    </controls:DockPanel>
 </Window>
