@@ -30,15 +30,36 @@ internal sealed class CompositionVideoTarget : IVideoTarget
     public event Action? DoubleClick;
 
     /// <summary>
-    /// The panel takes the panel object itself, not a window. The pointer is taken once
-    /// and released by <see cref="Dispose"/>; wgpu keeps its own reference meanwhile.
+    /// wgpu's DX12 backend borrows the pointer as <c>ISwapChainPanelNative</c> without a
+    /// QI (<c>from_raw_borrowed</c>), so the panel's <c>IInspectable*</c> is the wrong
+    /// interface to hand it: the call would land on the wrong vtable slot. Query
+    /// <c>ISwapChainPanelNative</c> explicitly and pass that pointer.
     /// </summary>
     public void PrepareHandle()
     {
         if (_handle != 0)
             return;
-        _handle = WinRT.MarshalInspectable<SwapChainPanel>.FromManaged(_panel);
+        var inspectable = WinRT.MarshalInspectable<SwapChainPanel>.FromManaged(_panel);
+        try
+        {
+            var iid = SwapChainPanelNativeIid;
+            var hr = System.Runtime.InteropServices.Marshal.QueryInterface(inspectable, in iid, out var panelNative);
+            if (hr < 0)
+                throw new InvalidOperationException(
+                    $"SwapChainPanel does not expose ISwapChainPanelNative (HRESULT 0x{hr:X8})");
+            _handle = panelNative;
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.Release(inspectable);
+        }
     }
+
+    /// <summary>
+    /// <c>Microsoft.UI.Xaml.Media.DXInterop.ISwapChainPanelNative</c>. This is the WinUI 3
+    /// interface, not the UWP one (<c>F92F19D2-…</c>); wgpu declares it with this IID.
+    /// </summary>
+    private static readonly Guid SwapChainPanelNativeIid = new("63aad0b8-7c24-40ff-85a8-640d944cc325");
 
     /// <summary>
     /// The swapchain is created at the panel's physical pixel size, so the XAML compositor

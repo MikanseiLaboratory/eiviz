@@ -48,7 +48,7 @@ internal static class GpuPresentStore
     }
 
     private static string StorePath() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "eiviz", "gpu-present.json");
+        Path.Combine(HostPaths.RoamingData, "gpu-present.json");
 
     private sealed class Dto
     {

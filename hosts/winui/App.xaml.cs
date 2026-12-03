@@ -482,9 +482,20 @@ public partial class App : Application
 
     private static void ShowApiWarning(string text)
     {
-        var title = Loc.T("settings.webApi");
+        // The listener warning arrives while the window is still laying out. The WPF host
+        // showed a modal MessageBox here; in WinUI that runs a nested modal loop inside a
+        // DispatcherQueue callback and re-enters layout and surface attach. The toast says
+        // the same thing without blocking startup, and the log keeps the detail.
         var window = Current is App app ? app.MainWindow : null;
-        HostMessage.Show(window, text, title, HostMessageButtons.Ok, HostMessageIcon.Warning);
+        HostLog.Write("WARN", text);
+        try
+        {
+            StatusToast.Show(window, text);
+        }
+        catch (Exception ex)
+        {
+            HostLog.WriteException(ex);
+        }
     }
 
     private void AttachInputs()
