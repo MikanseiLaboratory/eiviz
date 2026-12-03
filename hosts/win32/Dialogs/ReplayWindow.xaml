@@ -207,8 +207,8 @@
                     </ScrollViewer>
                 </Grid>
                 <TextBlock Grid.Row="2" x:Name="LiveLabel" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
-                <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Auto"
-                              VerticalScrollBarVisibility="Disabled" Margin="0,6,0,0">
+                <ScrollViewer Grid.Row="1" VerticalAlignment="Bottom" HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Disabled" Margin="0,0,0,4">
                     <hostControls:WrapPanel x:Name="AnglePanel"/>
                 </ScrollViewer>
             </Grid>
