@@ -31,6 +31,7 @@ This site covers how to use eiviz, why it exists, and how it is meant to be run 
 ## Features
 
 - [UVC Capture](/en/features/inputs/uvc/) — video from UVC devices
+- [Desktop Capture](/en/features/inputs/desktop/) — a Windows display or window
 - [NDI / OMT Capture](/en/features/inputs/ndi-omt/) — video from NDI and OMT
 - [Media](/en/features/inputs/media/) — video files and stills
 - [Colour](/en/features/inputs/colour/) — colour inputs

@@ -174,6 +174,7 @@ export default defineConfig({
 							translations: { ja: '入力系' },
 							items: [
 								'features/inputs/uvc',
+								'features/inputs/desktop',
 								'features/inputs/ndi-omt',
 								'features/inputs/media',
 								'features/inputs/colour',

@@ -32,6 +32,7 @@ Add them from Inputs in the main window.
 - Still
 - Video file
 - UVC (capture device)
+- Desktop (Windows display or window)
 - NDI/OMT
 - Mix (Mixing Unit Preview/Program, or a session Multiview, plus a 1–8 frame buffer)
 
@@ -55,7 +56,7 @@ Tabs sit above the Inputs list. Pick one to show matching Inputs.
 
 - **All** — every Input
 - **Each tag** — Inputs with that tag
-- **Kind** — Colours / Still / Video / OMT / NDI® / UVC / Mix
+- **Kind** — Colours / Still / Video / OMT / NDI® / UVC / Desktop / Mix
 
 ### Manage tags
 

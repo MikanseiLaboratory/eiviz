@@ -21,6 +21,7 @@ description: Windows版の画面とmacOS版の対応、未対応、Pro限定の�
 | メイン / Inputs / Scenes / Mixing Units | ContentView | 同等（実機確認済み） |
 | Add Input: Colours / Still / Video | AddInputView | 同等（実機確認済み） |
 | Add Input: OMT / NDI / UVC | AddInputView | 同等（実機確認済み） |
+| Add Input: Desktop | 非表示 | 非対応。Windows専用 |
 | Add Input: Audio | AddInputView | 同等。マイク権限の事前要求を追加 |
 | Add Input: Mix | AddInputView | 同等 |
 | Add Input: DeckLink | 非表示 | 非対応。Pro読込時も非表示を実機確認 |
