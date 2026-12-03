@@ -32,6 +32,8 @@ public sealed class VideoSurface : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         UseLayoutRounding = true;
+        // Video owns its pixels: the letterbox must stay black, never Mica.
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 0, 0));
         SizeChanged += (_, _) => SyncNative();
         Loaded += (_, _) => DispatcherQueue.TryEnqueue(SyncNative);
         Unloaded += (_, _) => ReleaseNative();

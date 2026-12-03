@@ -21,8 +21,11 @@ internal static class HostWindows
         // apply, and SystemBackdrop throws there instead of doing nothing.
         try
         {
-            if (Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported())
+            var supported = Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported();
+            if (supported)
+            {
                 window.SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
+            }
         }
         catch (Exception ex)
         {

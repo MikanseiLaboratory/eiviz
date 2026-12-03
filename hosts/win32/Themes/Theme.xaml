@@ -9,19 +9,19 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
-            <Color x:Key="WindowBgColor">#1A1A1A</Color>
-            <Color x:Key="ChromeBgColor">#252525</Color>
-            <Color x:Key="PanelBgColor">#161616</Color>
-            <Color x:Key="DialogBgColor">#2B2B2B</Color>
-            <Color x:Key="DialogSideColor">#1E1E1E</Color>
-            <Color x:Key="ListBgColor">#222222</Color>
+            <Color x:Key="WindowBgColor">#B01A1A1A</Color>
+            <Color x:Key="ChromeBgColor">#B3252525</Color>
+            <Color x:Key="PanelBgColor">#99161616</Color>
+            <Color x:Key="DialogBgColor">#CC2B2B2B</Color>
+            <Color x:Key="DialogSideColor">#B31E1E1E</Color>
+            <Color x:Key="ListBgColor">#B3222222</Color>
             <Color x:Key="TextColor">#EEEEEE</Color>
             <Color x:Key="DimColor">#AAAAAA</Color>
             <Color x:Key="ButtonBgColor">#3A3A3A</Color>
             <Color x:Key="ButtonBorderColor">#555555</Color>
             <Color x:Key="FieldBgColor">#333333</Color>
-            <Color x:Key="StatusBarBgColor">#111111</Color>
-            <Color x:Key="VideoBarBgColor">#141414</Color>
+            <Color x:Key="StatusBarBgColor">#B3111111</Color>
+            <Color x:Key="VideoBarBgColor">#B3141414</Color>
             <Color x:Key="StrokeColor">#454545</Color>
             <Color x:Key="StatusColor">#7CFC7C</Color>
             <Color x:Key="WarnColor">#FFB74D</Color>
@@ -57,19 +57,19 @@
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Light">
-            <Color x:Key="WindowBgColor">#F0F0F0</Color>
-            <Color x:Key="ChromeBgColor">#E4E4E4</Color>
-            <Color x:Key="PanelBgColor">#EAEAEA</Color>
-            <Color x:Key="DialogBgColor">#F5F5F5</Color>
-            <Color x:Key="DialogSideColor">#E8E8E8</Color>
-            <Color x:Key="ListBgColor">#FFFFFF</Color>
+            <Color x:Key="WindowBgColor">#B0F0F0F0</Color>
+            <Color x:Key="ChromeBgColor">#B3E4E4E4</Color>
+            <Color x:Key="PanelBgColor">#99EAEAEA</Color>
+            <Color x:Key="DialogBgColor">#CCF5F5F5</Color>
+            <Color x:Key="DialogSideColor">#B3E8E8E8</Color>
+            <Color x:Key="ListBgColor">#B3FFFFFF</Color>
             <Color x:Key="TextColor">#111111</Color>
             <Color x:Key="DimColor">#666666</Color>
             <Color x:Key="ButtonBgColor">#DDDDDD</Color>
             <Color x:Key="ButtonBorderColor">#AAAAAA</Color>
             <Color x:Key="FieldBgColor">#FFFFFF</Color>
-            <Color x:Key="StatusBarBgColor">#E0E0E0</Color>
-            <Color x:Key="VideoBarBgColor">#E8E8E8</Color>
+            <Color x:Key="StatusBarBgColor">#B3E0E0E0</Color>
+            <Color x:Key="VideoBarBgColor">#B3E8E8E8</Color>
             <Color x:Key="StrokeColor">#BBBBBB</Color>
             <Color x:Key="StatusColor">#2E7D32</Color>
             <Color x:Key="WarnColor">#E65100</Color>
