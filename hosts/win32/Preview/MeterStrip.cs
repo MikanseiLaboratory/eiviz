@@ -136,6 +136,9 @@ internal sealed class MeterStrip : StackPanel
             Value = GainToSlider(Gain),
             Height = BarHeight,
             Width = 18,
+            // WinUI snaps a slider to StepFrequency (default 1), which turned the 0..1
+            // fader into a two-position switch.
+            StepFrequency = 0.001,
             Margin = new Thickness(4, 0, 0, 0),
             Foreground = SilverBrush
         };

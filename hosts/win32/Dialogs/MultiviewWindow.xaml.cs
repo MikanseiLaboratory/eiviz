@@ -1,3 +1,4 @@
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -187,20 +188,20 @@ public partial class MultiviewWindow : Window
             _savedClient = AppWindow.ClientSize;
             _fullscreen = true;
             Chrome.Visibility = Visibility.Collapsed;
-            HostWindows.MakeBorderless(this);
-            HostWindows.Presenter(this).Maximize();
+            // PresenterKind.FullScreen removes the frame for us; restoring the border by hand
+            // left the content measured without a title bar, so the header overlapped the
+            // caption buttons when it came back.
+            AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
         }
         else
         {
+            AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+            Chrome.Visibility = Visibility.Visible;
             var presenter = HostWindows.Presenter(this);
-            // Put the frame back before restoring: restoring first leaves the client rect
-            // measured without a title bar, so the header ended up under the caption buttons.
-            presenter.SetBorderAndTitleBar(true, true);
             presenter.Restore();
             HostWindows.SetResizeMode(this, _savedResizable);
             if (_savedClient.Width > 0 && _savedClient.Height > 0)
                 AppWindow.ResizeClient(_savedClient);
-            Chrome.Visibility = Visibility.Visible;
             _fullscreen = false;
             DispatcherQueue.TryEnqueue(SnapWindowToAspect);
         }
