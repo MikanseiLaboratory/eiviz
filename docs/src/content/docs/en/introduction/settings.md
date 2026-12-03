@@ -124,13 +124,7 @@ Endpoints and Functions are in [Compatibility APIs](/en/developers/compatibility
 
 ## Advanced
 
-### Video output destination window limit
-
-Sets the maximum number of simultaneous real-time preview windows (Preview, Program, Multiview). The current usage count is shown beneath the setting. This limit is enforced exclusively under DirectX 12.  
-A Switcher UI shows both Preview and Program, consuming 2 slots. Main Preview/Program, each open Multiview, the Scene Editor, and the Overlay window count toward this limit (scene thumbnails and input previews do not).
-
-Auto defaults to 6. You can raise it in Settings, but doing so may reduce system stability.  
-When the limit is reached, new windows will not open until an existing window is closed to free a slot. The host implementation is detailed in [System architecture](/en/introduction/architecture/).
+There is no host-side limit on how many preview windows can be open at once. DirectX 12 presents into composition swapchains, which do not have the flip-model cap the WPF host had. Opening many windows still costs GPU time.
 
 ## Preferences
 
