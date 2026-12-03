@@ -26,11 +26,7 @@ public partial class MainWindow
 {
     // WINUI: WPF's Brushes.White / Brushes.Silver / Brushes.Transparent and the literal
     // SolidColorBrush instances are shared, so the port keeps one brush per colour.
-    private static readonly SolidColorBrush WhiteBrush = new(Colors.White);
-    private static readonly SolidColorBrush SilverBrush = new(Colors.Silver);
     private static readonly SolidColorBrush ClearBrush = new(Colors.Transparent);
-    private static readonly SolidColorBrush PanelBrush = new(Color.FromArgb(255, 0x22, 0x22, 0x22));
-    private static readonly SolidColorBrush EdgeBrush = new(Color.FromArgb(255, 0x44, 0x44, 0x44));
 
     private void BindInputList()
     {
@@ -580,11 +576,11 @@ public partial class MainWindow
             var expander = new Expander
             {
                 IsExpanded = _transitionExpanded.Contains(index),
-                Foreground = WhiteBrush,
-                Background = PanelBrush,
+                Foreground = ThemeLookup.Brush("TextForeground"),
+                Background = ThemeLookup.Brush("PanelBackground"),
                 BorderBrush = selected
                     ? BusTheme.PreviewBrush(_session.Settings)
-                    : EdgeBrush,
+                    : ThemeLookup.Brush("ButtonBorder"),
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(2),
                 Header = $"{preset.Label}  {preset.DurationValue}{(preset.DurationUnit == MixerNative.DurationMs ? "ms" : "f")}"
@@ -645,10 +641,10 @@ public partial class MainWindow
                 if (direction.SelectedItem is ComboBoxItem item && item.Tag is uint value)
                     preset.Direction = value;
             };
-            var swap = new CheckBox { Content = "Swap", IsChecked = preset.Swap, Foreground = WhiteBrush, Margin = new Thickness(0, 0, 0, 4) };
+            var swap = new CheckBox { Content = "Swap", IsChecked = preset.Swap, Foreground = ThemeLookup.Brush("TextForeground"), Margin = new Thickness(0, 0, 0, 4) };
             swap.Checked += (_, _) => preset.Swap = true;
             swap.Unchecked += (_, _) => preset.Swap = false;
-            var keep = new CheckBox { Content = "Keep Preview Scene", IsChecked = preset.KeepPreview, Foreground = WhiteBrush, Margin = new Thickness(0, 0, 0, 4) };
+            var keep = new CheckBox { Content = "Keep Preview Scene", IsChecked = preset.KeepPreview, Foreground = ThemeLookup.Brush("TextForeground"), Margin = new Thickness(0, 0, 0, 4) };
             keep.Checked += (_, _) => preset.KeepPreview = true;
             keep.Unchecked += (_, _) => preset.KeepPreview = false;
             var remove = new Button { Content = "−", Height = 22, MinHeight = 0, Margin = new Thickness(0, 4, 0, 0) };
@@ -661,39 +657,39 @@ public partial class MainWindow
             };
             if (preset.HasDuration)
             {
-                stack.Children.Add(new TextBlock { Text = "Duration", FontSize = 11, Foreground = SilverBrush });
+                stack.Children.Add(new TextBlock { Text = "Duration", FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") });
                 stack.Children.Add(duration);
                 stack.Children.Add(unitBox);
             }
             if (preset.HasEasing)
             {
-                stack.Children.Add(new TextBlock { Text = "Easing", FontSize = 11, Foreground = SilverBrush });
+                stack.Children.Add(new TextBlock { Text = "Easing", FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") });
                 stack.Children.Add(easing);
                 if (preset.Easing == MixerNative.EasingBezier)
                     stack.Children.Add(BuildBezierEditor(preset));
             }
             if (preset.HasDirection)
             {
-                stack.Children.Add(new TextBlock { Text = "Direction", FontSize = 11, Foreground = SilverBrush });
+                stack.Children.Add(new TextBlock { Text = "Direction", FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") });
                 stack.Children.Add(direction);
             }
             if (preset.HasSoftness)
             {
                 var info = TransitionCatalog.Info(preset.Kind);
-                stack.Children.Add(new TextBlock { Text = info.SoftnessLabel, FontSize = 11, Foreground = SilverBrush });
+                stack.Children.Add(new TextBlock { Text = info.SoftnessLabel, FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") });
                 stack.Children.Add(TransitionFloatBox(() => preset.Softness, value => preset.Softness = Math.Clamp(value, 0f, 4f), "0.###"));
             }
             if (preset.HasParam)
             {
                 var info = TransitionCatalog.Info(preset.Kind);
-                stack.Children.Add(new TextBlock { Text = info.ParamLabel, FontSize = 11, Foreground = SilverBrush });
+                stack.Children.Add(new TextBlock { Text = info.ParamLabel, FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") });
                 stack.Children.Add(TransitionFloatBox(() => preset.Param, value => preset.Param = Math.Max(0f, value), "0.##"));
             }
             stack.Children.Add(swap);
             stack.Children.Add(keep);
             if (preset.HasDipColor)
             {
-                stack.Children.Add(new TextBlock { Text = preset.Kind == MixerNative.TransitionPush ? "Fill color" : "Dip color", FontSize = 11, Foreground = SilverBrush });
+                stack.Children.Add(new TextBlock { Text = preset.Kind == MixerNative.TransitionPush ? "Fill color" : "Dip color", FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") });
                 stack.Children.Add(ColorPick.Swatch(
                     () => (preset.DipR, preset.DipG, preset.DipB),
                     (r, g, b) =>
@@ -750,7 +746,7 @@ public partial class MainWindow
             FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
             Margin = new Thickness(1, 0, 1, 2),
             Padding = new Thickness(2, 0, 2, 0),
-            Foreground = on ? WhiteBrush : SilverBrush,
+            Foreground = ThemeLookup.Brush("TextForeground"),
             Background = ClearBrush,
             BorderBrush = on
                 ? BusTheme.PreviewBrush(_session.Settings)
@@ -769,11 +765,11 @@ public partial class MainWindow
             FontSize = 11,
             Margin = new Thickness(1),
             Padding = new Thickness(2, 0, 2, 0),
-            Foreground = WhiteBrush,
-            Background = PanelBrush,
+            Foreground = ThemeLookup.Brush("TextForeground"),
+            Background = ThemeLookup.Brush("PanelBackground"),
             BorderBrush = on
                 ? BusTheme.PreviewBrush(_session.Settings)
-                : EdgeBrush,
+                : ThemeLookup.Brush("ButtonBorder"),
             BorderThickness = new Thickness(1)
         };
     }
@@ -850,13 +846,13 @@ public partial class MainWindow
         Add("Out", 0, 0, 0.58f, 1);
         Add("In Out", 0.42f, 0, 0.58f, 1);
         panel.Children.Add(presets);
-        panel.Children.Add(new TextBlock { Text = "X1", FontSize = 11, Foreground = SilverBrush });
+        panel.Children.Add(new TextBlock { Text = "X1", FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") });
         panel.Children.Add(TransitionFloatBox(() => preset.Bezier!.X1, value => preset.Bezier!.X1 = Math.Clamp(value, 0f, 1f), "0.###"));
-        panel.Children.Add(new TextBlock { Text = "Y1", FontSize = 11, Foreground = SilverBrush });
+        panel.Children.Add(new TextBlock { Text = "Y1", FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") });
         panel.Children.Add(TransitionFloatBox(() => preset.Bezier!.Y1, value => preset.Bezier!.Y1 = value, "0.###"));
-        panel.Children.Add(new TextBlock { Text = "X2", FontSize = 11, Foreground = SilverBrush });
+        panel.Children.Add(new TextBlock { Text = "X2", FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") });
         panel.Children.Add(TransitionFloatBox(() => preset.Bezier!.X2, value => preset.Bezier!.X2 = Math.Clamp(value, 0f, 1f), "0.###"));
-        panel.Children.Add(new TextBlock { Text = "Y2", FontSize = 11, Foreground = SilverBrush });
+        panel.Children.Add(new TextBlock { Text = "Y2", FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") });
         panel.Children.Add(TransitionFloatBox(() => preset.Bezier!.Y2, value => preset.Bezier!.Y2 = value, "0.###"));
         return panel;
     }

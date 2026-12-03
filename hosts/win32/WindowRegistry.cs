@@ -20,6 +20,15 @@ internal static class WindowRegistry
         }
     }
 
+    public static void Remove(Window window)
+    {
+        lock (Windows)
+        {
+            Windows.RemoveAll(entry =>
+                !entry.TryGetTarget(out var live) || ReferenceEquals(live, window));
+        }
+    }
+
     public static IReadOnlyList<Window> Snapshot()
     {
         lock (Windows)

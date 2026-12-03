@@ -93,7 +93,7 @@
                             <TextBlock x:Name="SizeXLabel" Grid.Row="1" Text="Size X ↔" VerticalAlignment="Center" />
                             <TextBox x:Name="WBox" Grid.Row="1" Grid.Column="1" Margin="0,0,4,6" LostFocus="Numeric_LostFocus" />
                             <CheckBox x:Name="LinkBox" Grid.Row="1" Grid.Column="2"
-                                      Content="Link" VerticalAlignment="Center" Margin="0,0,4,6" Foreground="#EEEEEE"
+                                      Content="Link" VerticalAlignment="Center" Margin="0,0,4,6" Foreground="{ThemeResource TextForeground}"
                                       Click="Link_Click" />
                             <TextBlock x:Name="SizeYLabel" Grid.Row="1" Grid.Column="3" Text="Size Y ↕" VerticalAlignment="Center" />
                             <TextBox x:Name="HBox" Grid.Row="1" Grid.Column="4" Margin="0,0,0,6" LostFocus="Numeric_LostFocus" />

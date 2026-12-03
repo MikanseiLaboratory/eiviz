@@ -3,7 +3,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:host="using:Eiviz.Host">
-    <Grid Margin="16" Background="{ThemeResource WindowBackground}">
+    <Border Background="{ThemeResource WindowBackground}">
+    <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -13,7 +14,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" TextWrapping="Wrap" Foreground="#B0B0B8"
+        <TextBlock Grid.Row="0" TextWrapping="Wrap" Foreground="{ThemeResource DimForeground}"
                    Text="{host:LocExtension Key=replay.exportHint}"/>
 
         <Grid Grid.Row="1" Margin="0,12,0,0">
@@ -68,4 +69,5 @@
                     Content="{host:LocExtension Key=replay.close}"/>
         </StackPanel>
     </Grid>
+    </Border>
 </Window>

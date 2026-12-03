@@ -137,7 +137,7 @@
         <controls:DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
             <StackPanel controls:DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="{host:LocExtension Key=replay.channel}"
-                           VerticalAlignment="Center" Foreground="#8A8A94" FontSize="11"/>
+                           VerticalAlignment="Center" Foreground="{ThemeResource DimForeground}" FontSize="11"/>
                 <ComboBox x:Name="ChannelBox" Width="120" Height="30" Margin="6,0,0,0"
                           VerticalContentAlignment="Center" SelectionChanged="ChannelBox_SelectionChanged"/>
                 <Border Width="1" Background="{ThemeResource ButtonBorder}" Margin="12,4,12,4"/>
@@ -147,13 +147,13 @@
                 <Border Background="#24000000" CornerRadius="3" Padding="8,2" Margin="0,0,10,0">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="RecordTcLabel" VerticalAlignment="Center" Margin="0,0,6,0"
-                                   Foreground="#8A8A94" FontSize="11"
+                                   Foreground="{ThemeResource DimForeground}" FontSize="11"
                                    Text="{host:LocExtension Key=replay.recordTc}"/>
                         <TextBlock x:Name="RecordTcText" FontFamily="Consolas" FontSize="18"
                                    VerticalAlignment="Center" Foreground="{ThemeResource HudForeground}"/>
                     </StackPanel>
                 </Border>
-                <TextBlock x:Name="FpsText" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#8A8A94"/>
+                <TextBlock x:Name="FpsText" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{ThemeResource DimForeground}"/>
                 <Button x:Name="CapacityButton" Height="30" MinWidth="150" Click="Capacity_Click"
                         AutomationProperties.AutomationId="CapacityButton"
                         ToolTipService.ToolTip="{host:LocExtension Key=replay.capacityIdle}"
@@ -166,7 +166,7 @@
                  of the header, because it changes while the show runs. -->
             <TextBlock x:Name="CapacityText" VerticalAlignment="Center" HorizontalAlignment="Center"
                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                       AutomationProperties.AutomationId="CapacityText" Foreground="#8A8A94" FontSize="11"/>
+                       AutomationProperties.AutomationId="CapacityText" Foreground="{ThemeResource DimForeground}" FontSize="11"/>
         </controls:DockPanel>
 
         <!-- ============================ pictures ============================ -->
@@ -413,7 +413,7 @@
                                 </Grid.ColumnDefinitions>
                                 <!-- Which clip the channel is playing. -->
                                 <TextBlock Grid.Column="0" Text="{Binding Marker}" FontFamily="Segoe MDL2 Assets"
-                                           FontSize="10" Foreground="#7FD14B"
+                                           FontSize="10" Foreground="{ThemeResource StatusForeground}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 <TextBox Grid.Column="1" Name="ClipInBox" Text="{Binding InText, Mode=OneWay}" Tag="{Binding}" FontFamily="Consolas"
                                          Height="24" Margin="2,1" VerticalContentAlignment="Center"
@@ -449,7 +449,7 @@
                                              Text="{Binding TransitionFrames, UpdateSourceTrigger=LostFocus}"
                                              ToolTipService.ToolTip="{host:LocExtension Key=replay.transitionFrames}"/>
                                     <TextBlock Text="{host:LocExtension Key=replay.framesShort}"
-                                               VerticalAlignment="Center" Margin="3,0,0,0" Foreground="#8A8A94"
+                                               VerticalAlignment="Center" Margin="3,0,0,0" Foreground="{ThemeResource DimForeground}"
                                                Visibility="{Binding LengthVisibility}"/>
                                 </StackPanel>
                                 <ComboBox Grid.Column="7" Height="24" Margin="1" DisplayMemberPath="Label"
@@ -480,7 +480,7 @@
             <controls:DockPanel Margin="0,0,0,6">
                 <hostControls:WrapPanel controls:DockPanel.Dock="Left">
                     <TextBlock Text="{host:LocExtension Key=replay.defaultTransition}"
-                               VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#8A8A94" FontSize="11"/>
+                               VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{ThemeResource DimForeground}" FontSize="11"/>
                     <ComboBox x:Name="DefaultKindBox" Width="104" Height="26" Margin="0,0,4,0"
                               VerticalContentAlignment="Center" SelectionChanged="DefaultTransition_Changed">
                         <ComboBoxItem Content="{host:LocExtension Key=replay.transitionCut}" Tag="Cut" IsSelected="True"/>
@@ -495,7 +495,7 @@
                     <TextBox x:Name="DefaultFramesBox" Width="48" Height="26" Margin="0,0,4,0" Text="0"
                              VerticalContentAlignment="Center" LostFocus="DefaultTransition_Changed"/>
                     <TextBlock Text="{host:LocExtension Key=replay.transitionFrames}"
-                               VerticalAlignment="Center" Foreground="#8A8A94" FontSize="11"/>
+                               VerticalAlignment="Center" Foreground="{ThemeResource DimForeground}" FontSize="11"/>
                 </hostControls:WrapPanel>
                 <hostControls:WrapPanel x:Name="ClipTagPanel" controls:DockPanel.Dock="Right"
                                         HorizontalAlignment="Right" Margin="8,0,0,0"/>
@@ -534,7 +534,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <StackPanel Margin="0,0,14,0">
                         <TextBlock Text="{host:LocExtension Key=replay.playhead}" Style="{StaticResource FieldLabel}"/>
-                        <TextBlock x:Name="PlayheadTcText" Style="{StaticResource Timecode}" FontSize="18" Foreground="#7FD14B"/>
+                        <TextBlock x:Name="PlayheadTcText" Style="{StaticResource Timecode}" FontSize="18" Foreground="{ThemeResource StatusForeground}"/>
                     </StackPanel>
                     <StackPanel Margin="0,0,14,0">
                         <TextBlock Text="{host:LocExtension Key=replay.remainingInClip}" Style="{StaticResource FieldLabel}"/>
@@ -570,7 +570,7 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Recording and playback. -->
-                <Border Grid.Column="0" Background="#1A1A20" CornerRadius="4" Padding="6,4">
+                <Border Grid.Column="0" Background="{ThemeResource PanelBackground}" CornerRadius="4" Padding="6,4">
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="RecordButton" Style="{StaticResource TransportButton}" Height="44" Click="RecordToggle_Click"
                                 ToolTipService.ToolTip="{host:LocExtension Key=replay.recordHint}">
@@ -596,7 +596,7 @@
 
                 <!-- Marking clips. The "last N seconds" button and its length read as one
                      control: the number sits inside the button's row, not beside it. -->
-                <Border Grid.Column="1" Background="#1A1A20" CornerRadius="4" Padding="6,4" Margin="8,0,0,0">
+                <Border Grid.Column="1" Background="{ThemeResource PanelBackground}" CornerRadius="4" Padding="6,4" Margin="8,0,0,0">
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="MarkInButton" Width="96" Height="44" FontSize="15" FontWeight="Bold"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -624,7 +624,7 @@
                                          AutomationProperties.AutomationId="MarkLastSecondsBox"
                                          ToolTipService.ToolTip="{host:LocExtension Key=replay.markLastSecondsHint}"/>
                                 <TextBlock Text="{host:LocExtension Key=replay.secondsShort}"
-                                           VerticalAlignment="Center" Foreground="#8A8A94" Margin="0,0,6,0"/>
+                                           VerticalAlignment="Center" Foreground="{ThemeResource DimForeground}" Margin="0,0,6,0"/>
                                 <Button x:Name="MarkLastButton" Height="42" MinWidth="0" Padding="10,0"
                                         BorderThickness="0" Background="Transparent"
                                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -638,7 +638,7 @@
                 </Border>
 
                 <!-- Speed and export. -->
-                <Border Grid.Column="3" Background="#1A1A20" CornerRadius="4" Padding="6,4">
+                <Border Grid.Column="3" Background="{ThemeResource PanelBackground}" CornerRadius="4" Padding="6,4">
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="Speed25Button" Style="{StaticResource SpeedButton}" Height="44" Click="Speed_Click" Tag="250" Content="25%"
                                 ToolTipService.ToolTip="{host:LocExtension Key=replay.speedHint}"/>
@@ -668,12 +668,12 @@
                  or its shortcuts in a manual. -->
             <controls:DockPanel Margin="0,6,0,0">
                 <TextBlock x:Name="ExportStatusText" controls:DockPanel.Dock="Right" Margin="12,0,0,0"
-                           VerticalAlignment="Center" Foreground="#8A8A94" FontSize="11"
+                           VerticalAlignment="Center" Foreground="{ThemeResource DimForeground}" FontSize="11"
                            TextTrimming="CharacterEllipsis"/>
-                <TextBlock x:Name="HealthText" Foreground="#8A8A94" FontSize="11"
+                <TextBlock x:Name="HealthText" Foreground="{ThemeResource DimForeground}" FontSize="11"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
             </controls:DockPanel>
-            <TextBlock Margin="0,2,0,0" TextWrapping="NoWrap" Foreground="#6A6A72" FontSize="11"
+            <TextBlock Margin="0,2,0,0" TextWrapping="NoWrap" Foreground="{ThemeResource DimForeground}" FontSize="11"
                        TextTrimming="CharacterEllipsis"
                        Text="{host:LocExtension Key=replay.shortcutHelp}"/>
         </StackPanel>

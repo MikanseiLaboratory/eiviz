@@ -33,11 +33,11 @@ internal sealed class SceneAnimWindow : Window
         ("Hold", MixerNative.EasingHold)
     ];
 
-    private static readonly Brush Panel = new SolidColorBrush(Color.FromArgb(255, 0x11, 0x11, 0x11));
-    private static readonly Brush Card = new SolidColorBrush(Color.FromArgb(255, 0x24, 0x24, 0x24));
+    private static readonly Brush Panel = ThemeLookup.Brush("PanelBackground") ?? new SolidColorBrush(Color.FromArgb(255, 0x11, 0x11, 0x11));
+    private static readonly Brush Card = ThemeLookup.Brush("ChromeBackground") ?? new SolidColorBrush(Color.FromArgb(255, 0x24, 0x24, 0x24));
     private static readonly Brush LiveFill = new SolidColorBrush(Color.FromArgb(255, 0x1E, 0x6B, 0x3A));
     private static readonly Brush MoveFill = new SolidColorBrush(Color.FromArgb(255, 0x2E, 0x5E, 0x8E));
-    private static readonly Brush WaitFill = new SolidColorBrush(Color.FromArgb(255, 0x3A, 0x3A, 0x3A));
+    private static readonly Brush WaitFill = ThemeLookup.Brush("ButtonBackground") ?? new SolidColorBrush(Color.FromArgb(255, 0x3A, 0x3A, 0x3A));
 
     private readonly SceneEntry _scene;
     private readonly bool _persist;
@@ -46,7 +46,7 @@ internal sealed class SceneAnimWindow : Window
     private readonly StackPanel _stateForm = new();
     private readonly StackPanel _sequenceForm = new();
     private readonly Grid _timeline = new() { Height = 28, Margin = new Thickness(0, 4, 0, 2) };
-    private readonly TextBlock _total = new() { FontSize = 11, Foreground = new SolidColorBrush(Colors.Silver) };
+    private readonly TextBlock _total = new() { FontSize = 11, Foreground = ThemeLookup.Brush("DimForeground") };
     private readonly TextBlock _status = new() { Foreground = new SolidColorBrush(Colors.Goldenrod), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly Canvas _wire = new() { Background = new SolidColorBrush(Colors.Black) };
     private readonly VideoSurface? _preview = App.IsRemote ? null : new();
@@ -125,7 +125,7 @@ internal sealed class SceneAnimWindow : Window
         var divider = new Border
         {
             Width = 1,
-            Background = new SolidColorBrush(Color.FromArgb(255, 0x55, 0x55, 0x55)),
+            Background = ThemeLookup.Brush("ButtonBorder") ?? new SolidColorBrush(Color.FromArgb(255, 0x55, 0x55, 0x55)),
             HorizontalAlignment = HorizontalAlignment.Center
         };
         Grid.SetColumn(divider, 1);

@@ -242,7 +242,7 @@ public partial class SceneTile : UserControl
         AnimButtons.Children.Add(new Border
         {
             Height = 1,
-            Background = new SolidColorBrush(Color.FromArgb(255, 0x55, 0x55, 0x55)),
+            Background = ThemeLookup.Brush("ButtonBorder") ?? new SolidColorBrush(Color.FromArgb(255, 0x55, 0x55, 0x55)),
             Margin = new Thickness(0, 4, 0, 2)
         });
         AnimButtons.Children.Add(AnimHeading(Loc.T("anim.sequences")));

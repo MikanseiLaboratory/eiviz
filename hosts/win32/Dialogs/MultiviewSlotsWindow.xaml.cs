@@ -181,7 +181,7 @@ public sealed partial class MultiviewSlotsWindow : Window, IModalDialog
             stack.Children.Add(new TextBlock
             {
                 Text = title,
-                Foreground = new SolidColorBrush(Color.FromArgb(255, 0xAA, 0xAA, 0xAA)),
+                Foreground = ThemeLookup.Brush("DimForeground") ?? new SolidColorBrush(Color.FromArgb(255, 0xAA, 0xAA, 0xAA)),
                 Margin = new Thickness(0, 0, 0, 4)
             });
             var row = new WrapPanel();

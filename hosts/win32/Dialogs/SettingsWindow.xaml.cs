@@ -177,9 +177,22 @@ public sealed partial class SettingsWindow : Window, IModalDialog
         var index = CategoryList.SelectedIndex;
         if (index == 3 && !PlanGate.EncodeSettingsOpen)
         {
-            // WINUI: Window.IsVisible does not exist; the AppWindow carries it.
-            if (AppWindow.IsVisible)
+            // The 配信 button opens this window with category 3, but the constructor
+            // selects it before the window exists on screen. Explain the plan gate once the
+            // dialog is loaded; the old visibility check dropped the tip entirely.
+            if (WindowRoot.IsLoaded)
+            {
                 PlanGate.Tip(this, "msg.planEncodeSettings");
+            }
+            else
+            {
+                void OnLoaded(object sender, RoutedEventArgs args)
+                {
+                    WindowRoot.Loaded -= OnLoaded;
+                    PlanGate.Tip(this, "msg.planEncodeSettings");
+                }
+                WindowRoot.Loaded += OnLoaded;
+            }
             _suppressCategory = true;
             CategoryList.SelectedIndex = _categoryIndex;
             _suppressCategory = false;

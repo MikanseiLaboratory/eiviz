@@ -37,7 +37,7 @@
                     <TextBlock Text="B" Width="16" VerticalAlignment="Center" Foreground="{ThemeResource TextForeground}"/>
                     <Slider x:Name="BSlider" Maximum="255" StepFrequency="1" ValueChanged="Colour_Changed"/>
                 </controls:DockPanel>
-                <Border x:Name="Swatch" Height="48" BorderBrush="#666666" BorderThickness="1"/>
+                <Border x:Name="Swatch" Height="48" BorderBrush="{ThemeResource ButtonBorder}" BorderThickness="1"/>
             </StackPanel>
         </controls:DockPanel>
     </Grid>

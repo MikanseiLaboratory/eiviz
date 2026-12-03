@@ -6,7 +6,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:input="using:Microsoft.UI.Xaml.Input"
     Title="Mixing Unit">
-    <Grid Margin="16" Background="{ThemeResource DialogBackground}">
+    <Border Background="{ThemeResource DialogBackground}">
+    <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -62,9 +63,9 @@
             <ComboBoxItem Content="Independent" Tag="independent"/>
         </ComboBox>
         <StackPanel Grid.Row="8" Grid.ColumnSpan="2" Margin="0,4,0,12">
-            <TextBlock TextWrapping="Wrap" Foreground="#AAAAAA"
+            <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource DimForeground}"
                        Text="Each Mixing Unit has its own MU Bus. Choose the output device and the Left/Right device channels. None keeps the mix internal."/>
-            <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#AAAAAA"
+            <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{ThemeResource DimForeground}"
                        Text="Follow: the bus mix follows Preview/Program and the T-bar. Independent: Program sources always go to the bus and ignore the T-bar."/>
         </StackPanel>
         <StackPanel Grid.Row="9" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right">
@@ -81,4 +82,5 @@
             </Button>
         </StackPanel>
     </Grid>
+    </Border>
 </Window>

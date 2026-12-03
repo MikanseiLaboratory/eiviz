@@ -24,8 +24,21 @@ internal static class ThemeService
 
     public static void ApplyTo(Window window, AppThemeMode resolved)
     {
-        if (window.Content is FrameworkElement root)
+        if (window.Content is not FrameworkElement root)
+            return;
+        // A closed window keeps its Content object but loses its XamlRoot; assigning
+        // RequestedTheme then fails with a COM error, which used to abort the whole theme
+        // change (and with it the renderer switch that follows it).
+        if (root.XamlRoot is null)
+            return;
+        try
+        {
             root.RequestedTheme = resolved == AppThemeMode.Light ? ElementTheme.Light : ElementTheme.Dark;
+        }
+        catch (Exception ex)
+        {
+            HostLog.WriteException(ex);
+        }
     }
 
     public static AppThemeMode Resolve(AppThemeMode mode)

@@ -246,9 +246,13 @@ public partial class AddInputWindow : Window, IModalDialog
         UpdateAudioModePanels();
         MixBusBox.IsEnabled = MixTargetBox.SelectedItem is MixTargetItem { IsMultiview: false };
         foreach (var button in CategoryButtons())
-            button.Background = Equals(button.Tag, _kind)
-                ? new SolidColorBrush(Color.FromArgb(255, 0x2E, 0x6B, 0x3C))
-                : new SolidColorBrush(Color.FromArgb(255, 0x33, 0x33, 0x33));
+        {
+            var selected = Equals(button.Tag, _kind);
+            // Theme-aware: the WPF host hard-coded dark greys, which left dark text on a
+            // dark button in the light theme.
+            button.Background = ThemeLookup.Brush(selected ? "ToggleOnBackground" : "ButtonBackground");
+            button.Foreground = ThemeLookup.Brush(selected ? "ToggleOnForeground" : "TextForeground");
+        }
     }
 
     private Visibility VisibleIf(InputKind kind) => _kind == kind ? Visibility.Visible : Visibility.Collapsed;
@@ -259,6 +263,10 @@ public partial class AddInputWindow : Window, IModalDialog
         {
             Content = InputKindNames.Category(kind),
             Height = 36,
+            // One width for every category: the names differ in length and auto-sizing
+            // made the column look ragged.
+            Width = 132,
+            HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(8, 2, 8, 2),
             Tag = kind,
             HorizontalContentAlignment = HorizontalAlignment.Left

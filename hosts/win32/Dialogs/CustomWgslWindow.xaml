@@ -32,7 +32,7 @@
             <!-- WINUI: TextBox has no AcceptsTab or CaretBrush; Tab moves focus and the caret follows the theme. -->
             <TextBox x:Name="Editor" AcceptsReturn="True" TextWrapping="Wrap"
                      FontFamily="Consolas" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     Background="#1A1A1A" Foreground="#EEEEEE"/>
+                     Background="{ThemeResource FieldBackground}" Foreground="{ThemeResource TextForeground}"/>
         </controls:DockPanel>
     </Grid>
 </Window>

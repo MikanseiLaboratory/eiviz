@@ -18,7 +18,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <Border x:Name="Chrome" Background="#252525" Padding="8,6">
+        <Border x:Name="Chrome" Background="{ThemeResource ChromeBackground}" Padding="8,6">
             <controls:DockPanel>
                 <Button controls:DockPanel.Dock="Right" Content="Fullscreen" Width="88" Click="Fullscreen_Click"/>
                 <TextBlock x:Name="TitleText" Text="Input" VerticalAlignment="Center" FontWeight="Bold"/>

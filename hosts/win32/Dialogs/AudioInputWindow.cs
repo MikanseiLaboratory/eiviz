@@ -51,7 +51,7 @@ internal sealed class AudioInputWindow : Window
         // neither, so the dialog colour moves to the content root.
         Content = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(255, 0x11, 0x11, 0x11)),
+            Background = ThemeLookup.Brush("WindowBackground") ?? new SolidColorBrush(Color.FromArgb(255, 0x11, 0x11, 0x11)),
             Padding = new Thickness(12, 10, 2, 10),
             Child = row
         };

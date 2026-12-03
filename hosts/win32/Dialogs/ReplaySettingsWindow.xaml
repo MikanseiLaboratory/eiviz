@@ -174,7 +174,7 @@
                             Content="{host:LocExtension Key=replay.capacityRun}"
                             Click="Capacity_Click"/>
                     <TextBlock x:Name="CapacityText" Margin="12,0,0,0" VerticalAlignment="Center"
-                               TextWrapping="Wrap" MaxWidth="620" Foreground="#B0B0B8"
+                               TextWrapping="Wrap" MaxWidth="620" Foreground="{ThemeResource DimForeground}"
                                AutomationProperties.AutomationId="CapacityText"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">

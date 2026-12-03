@@ -17,6 +17,38 @@ internal static class HostWindows
     public static void Init(Window window)
     {
         WindowRegistry.Add(window);
+        window.Closed += (_, _) => WindowRegistry.Remove(window);
+        // Setting RequestedTheme before the window's content is in the live tree does not
+        // take: the default theme wins when the window is activated. Apply it once the root
+        // has loaded instead, which is also how a runtime theme switch reaches open windows.
+        if (window.Content is FrameworkElement root)
+        {
+            if (root.IsLoaded)
+            {
+                ThemeService.ApplyTo(window);
+            }
+            else
+            {
+                void OnLoaded(object sender, RoutedEventArgs args)
+                {
+                    root.Loaded -= OnLoaded;
+                    ThemeService.ApplyTo(window);
+                }
+                root.Loaded += OnLoaded;
+            }
+        }
+        else
+        {
+            // Content is assigned after Init in a few code-built dialogs.
+            window.Activated += OnFirstActivated;
+        }
+    }
+
+    private static void OnFirstActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (sender is not Window window)
+            return;
+        window.Activated -= OnFirstActivated;
         ThemeService.ApplyTo(window);
     }
 

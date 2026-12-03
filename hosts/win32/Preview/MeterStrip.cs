@@ -347,7 +347,7 @@ internal sealed class MeterStrip : StackPanel
         {
             Text = label,
             FontSize = 9,
-            Foreground = new SolidColorBrush(Color.FromArgb(255, 0xAA, 0xAA, 0xAA))
+            Foreground = ThemeLookup.Brush("DimForeground") ?? new SolidColorBrush(Color.FromArgb(255, 0xAA, 0xAA, 0xAA))
         };
         Canvas.SetTop(text, Math.Max(0, y - 7));
         canvas.Children.Add(line);
@@ -361,7 +361,7 @@ internal sealed class MeterStrip : StackPanel
         {
             Width = 10,
             Height = BarHeight,
-            Background = new SolidColorBrush(Color.FromArgb(255, 0x22, 0x22, 0x22)),
+            Background = ThemeLookup.Brush("ListBackground") ?? new SolidColorBrush(Color.FromArgb(255, 0x22, 0x22, 0x22)),
             Margin = new Thickness(2, 0, 2, 0),
             VerticalAlignment = VerticalAlignment.Bottom
         };
