@@ -2855,7 +2855,7 @@ public partial class ReplayWindow : Window
         }
         var name = Loc.Format("replay.eventName", ReplayModel.Events(_replay).Count + 1);
         var markIn = _inFrame ?? MarkUnknown;
-        CreateEvent(TransportRecording(), markIn, frame, name);
+        CreateEvent(TransportRecording() ?? string.Empty, markIn, frame, name);
         _outFrame = frame;
         _markOpen = false;
         SetLit(MarkInButton, false, Colors.Transparent);

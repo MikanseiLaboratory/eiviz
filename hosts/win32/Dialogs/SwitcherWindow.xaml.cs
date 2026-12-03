@@ -79,7 +79,7 @@ public partial class SwitcherWindow : Window
         // WINUI: the Slider's thumb marks pointer events handled, so the XAML handler does not
         // always see the release that ends a T-bar move. Adding it with handledEventsToo keeps
         // FinishTBar running (it is idempotent).
-        TBar.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => FinishTBar()), true);
+        TBar.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => TransitionBarLogic.Finish(TBar, ref _tbarLatching, ref _tbarLocked)), true);
     }
 
     public ulong UnitId => _unit.Id;
@@ -501,62 +501,21 @@ public partial class SwitcherWindow : Window
 
     private void FirePreset(TransitionPreset preset)
     {
-        if (preset.Kind == MixerNative.TransitionCut || preset.DurationValue <= 1)
-            MixerApply.Cut(_unit.Id, preset.Swap);
-        else
-            preset.ApplyAuto(_unit.Id, _unit);
+        TransitionBarLogic.Fire(_unit, preset);
         RefreshBusTitles();
         RefreshSceneThumbs();
     }
 
-    private TransitionPreset TbarPreset()
-    {
-        if (Session.Transitions.Count == 0)
-            return new TransitionPreset { Kind = MixerNative.TransitionCut, Swap = true };
-        var index = Math.Clamp(_tbarPresetIndex, 0, Session.Transitions.Count - 1);
-        return Session.Transitions[index];
-    }
+    private void TBar_ValueChanged(object sender, RangeBaseValueChangedEventArgs e) =>
+        TransitionBarLogic.OnValueChanged(
+            e.NewValue, TBar, _unit, Session.Transitions, _tbarPresetIndex,
+            ref _tbarLatching, ref _tbarLocked);
 
-    private void TBar_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
-    {
-        if (_tbarLatching)
-            return;
-        if (_tbarLocked)
-        {
-            if (e.NewValue < 1)
-            {
-                _tbarLatching = true;
-                TBar.Value = 1;
-                _tbarLatching = false;
-            }
-            return;
-        }
-        var mix = (float)e.NewValue;
-        if (mix >= 0.999f)
-        {
-            _tbarLocked = true;
-            _tbarLatching = true;
-            TBar.Value = 1;
-            _tbarLatching = false;
-            MixerApply.Cut(_unit.Id, TbarPreset().Swap);
-            return;
-        }
-        MixerApply.SetMix(_unit.Id, mix, TbarPreset());
-    }
+    private void TBar_MouseUp(object sender, PointerRoutedEventArgs e) =>
+        TransitionBarLogic.Finish(TBar, ref _tbarLatching, ref _tbarLocked);
 
-    private void TBar_MouseUp(object sender, PointerRoutedEventArgs e) => FinishTBar();
-
-    private void TBar_LostMouseCapture(object sender, PointerRoutedEventArgs e) => FinishTBar();
-
-    private void FinishTBar()
-    {
-        if (!_tbarLocked)
-            return;
-        _tbarLatching = true;
-        TBar.Value = 0;
-        _tbarLatching = false;
-        _tbarLocked = false;
-    }
+    private void TBar_LostMouseCapture(object sender, PointerRoutedEventArgs e) =>
+        TransitionBarLogic.Finish(TBar, ref _tbarLatching, ref _tbarLocked);
 
     private void RefreshBusTitles()
     {

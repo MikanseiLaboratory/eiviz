@@ -479,65 +479,20 @@ public partial class MainWindow
 
     private void FirePreset(TransitionPreset preset)
     {
-        var unit = SelectedUnit;
-        if (preset.Kind == MixerNative.TransitionCut || preset.DurationValue <= 1)
-            MixerApply.Cut(unit.Id, preset.Swap);
-        else
-            preset.ApplyAuto(unit.Id, unit);
+        TransitionBarLogic.Fire(SelectedUnit, preset);
         RefreshSceneTiles();
     }
 
-    private TransitionPreset TbarPreset()
-    {
-        var list = _session.Transitions;
-        if (list.Count == 0)
-            return new TransitionPreset { Kind = MixerNative.TransitionCut, Swap = true };
-        var index = Math.Clamp(_tbarPresetIndex, 0, list.Count - 1);
-        var preset = list[index];
-        TransitionCatalog.ApplyKindDefaults(preset);
-        return preset;
-    }
+    private void TBar_ValueChanged(object sender, RangeBaseValueChangedEventArgs e) =>
+        TransitionBarLogic.OnValueChanged(
+            e.NewValue, TBar, SelectedUnit, _session.Transitions, _tbarPresetIndex,
+            ref _tbarLatching, ref _tbarLocked);
 
-    private void TBar_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
-    {
-        if (_tbarLatching)
-            return;
-        if (_tbarLocked)
-        {
-            if (e.NewValue < 1)
-            {
-                _tbarLatching = true;
-                TBar.Value = 1;
-                _tbarLatching = false;
-            }
-            return;
-        }
-        var mix = (float)e.NewValue;
-        if (mix >= 0.999f)
-        {
-            _tbarLocked = true;
-            _tbarLatching = true;
-            TBar.Value = 1;
-            _tbarLatching = false;
-            MixerApply.Cut(SelectedUnit.Id, TbarPreset().Swap);
-            return;
-        }
-        MixerApply.SetMix(SelectedUnit.Id, mix, TbarPreset());
-    }
+    private void TBar_MouseUp(object sender, PointerRoutedEventArgs e) =>
+        TransitionBarLogic.Finish(TBar, ref _tbarLatching, ref _tbarLocked);
 
-    private void TBar_MouseUp(object sender, PointerRoutedEventArgs e) => FinishTBar();
-
-    private void TBar_LostMouseCapture(object sender, PointerRoutedEventArgs e) => FinishTBar();
-
-    private void FinishTBar()
-    {
-        if (!_tbarLocked)
-            return;
-        _tbarLatching = true;
-        TBar.Value = 0;
-        _tbarLatching = false;
-        _tbarLocked = false;
-    }
+    private void TBar_LostMouseCapture(object sender, PointerRoutedEventArgs e) =>
+        TransitionBarLogic.Finish(TBar, ref _tbarLatching, ref _tbarLocked);
 
     private void AddTransition_Click(object sender, RoutedEventArgs e)
     {

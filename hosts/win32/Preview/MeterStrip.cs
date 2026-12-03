@@ -125,7 +125,7 @@ internal sealed class MeterStrip : StackPanel
         });
         Children.Add(title);
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        row.Children.Add(Scale());
+        row.Children.Add(ScaleMarks());
         row.Children.Add(Track(_left, _leftPeakLine));
         row.Children.Add(Track(_right, _rightPeakLine));
         _fader = new Slider
@@ -342,7 +342,7 @@ internal sealed class MeterStrip : StackPanel
 
     private static object MuteGlyph(bool muted) => muted ? IconMute : IconSpeaker;
 
-    private static Grid Scale()
+    private static Grid ScaleMarks()
     {
         var grid = new Grid { Width = 22, Height = BarHeight, Margin = new Thickness(0, 0, 2, 0) };
         grid.Children.Add(Tick(0, "0"));
