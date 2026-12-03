@@ -339,6 +339,16 @@ pub const MU_ID_MASK: u64 = 0x0FFF_FFFF_FFFF_FFFF;
 
 pub const NATIVE_WIN32_HWND: u32 = 1;
 pub const NATIVE_APPKIT_NSVIEW: u32 = 2;
+/// A WinUI 3 `SwapChainPanel` (`IInspectable*`). DX12 only, because the panel wants a
+/// composition swapchain (`CreateSwapChainForComposition` + `SetSwapChain`), which
+/// Vulkan and Metal cannot create. wgpu increments the object's refcount and keeps the
+/// panel alive for as long as the surface exists, so the host may release its own
+/// reference once attach returns.
+///
+/// The creation side must run on the thread that owns the panel: `SetSwapChain` is a
+/// UI-thread call. Only the first configure creates a swapchain; later resizes reuse
+/// it, so the render thread stays free to resize.
+pub const NATIVE_DX12_SWAPCHAIN_PANEL: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct NativeSurface {
@@ -351,15 +361,23 @@ impl NativeSurface {
         if handle == 0 {
             return Err(ERR_INVALID_ARGUMENT);
         }
+        // The Windows build always enables wgpu's `dx12` feature for the mixer, so the
+        // panel target exists there. Every other OS rejects the kind at the door.
         let supported = match kind {
             NATIVE_WIN32_HWND => cfg!(windows),
             NATIVE_APPKIT_NSVIEW => cfg!(target_os = "macos"),
+            NATIVE_DX12_SWAPCHAIN_PANEL => cfg!(windows),
             _ => false,
         };
         if !supported {
             return Err(ERR_INVALID_ARGUMENT);
         }
         Ok(Self { kind, handle })
+    }
+
+    /// A composition target presents through the XAML compositor instead of a window.
+    pub fn is_composition(&self) -> bool {
+        self.kind == NATIVE_DX12_SWAPCHAIN_PANEL
     }
 }
 
@@ -818,6 +836,41 @@ pub struct SourceUsage {
 mod tests {
     use super::*;
     use std::mem::{align_of, size_of};
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_accepts_both_window_and_composition_surfaces() {
+        let hwnd = NativeSurface::parse(NATIVE_WIN32_HWND, 0x1234).expect("HWND surface");
+        assert!(!hwnd.is_composition());
+
+        let panel = NativeSurface::parse(NATIVE_DX12_SWAPCHAIN_PANEL, 0x5678)
+            .expect("SwapChainPanel surface");
+        assert!(panel.is_composition());
+    }
+
+    #[test]
+    fn a_null_handle_is_rejected_for_every_surface_kind() {
+        for kind in [
+            NATIVE_WIN32_HWND,
+            NATIVE_APPKIT_NSVIEW,
+            NATIVE_DX12_SWAPCHAIN_PANEL,
+        ] {
+            assert_eq!(NativeSurface::parse(kind, 0), Err(ERR_INVALID_ARGUMENT));
+        }
+    }
+
+    #[test]
+    fn a_surface_kind_the_os_cannot_host_is_rejected() {
+        // AppKit views are macOS-only and the composition panel is Windows-only, so at
+        // least one of the two must be refused here whatever the build target is.
+        let foreign = if cfg!(target_os = "macos") {
+            NativeSurface::parse(NATIVE_DX12_SWAPCHAIN_PANEL, 0x1234)
+        } else {
+            NativeSurface::parse(NATIVE_APPKIT_NSVIEW, 0x1234)
+        };
+        assert_eq!(foreign, Err(ERR_INVALID_ARGUMENT));
+        assert_eq!(NativeSurface::parse(999, 0x1234), Err(ERR_INVALID_ARGUMENT));
+    }
 
     #[test]
     fn runtime_stats_are_fixed_width() {
