@@ -1,6 +1,7 @@
 using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using System.Collections.ObjectModel;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 
@@ -9,6 +10,8 @@ namespace Eiviz.Host.Dialogs;
 public partial class ResourceMonitorWindow : Window
 {
     private readonly DispatcherQueueTimer _timer;
+    // Kept for the life of the window: replacing ItemsSource every tick rebuilt the table.
+    private readonly ObservableCollection<Row> _rows = [];
     private string _stage = "start";
 
     public ResourceMonitorWindow(Window? owner = null)
@@ -25,7 +28,8 @@ public partial class ResourceMonitorWindow : Window
         Root.Loaded += (_, _) =>
         {
             Refresh();
-            _timer.Start();
+            UsageList.ItemsSource = _rows;
+        _timer.Start();
         };
         Closed += (_, _) => _timer.Stop();
     }
@@ -151,7 +155,7 @@ public partial class ResourceMonitorWindow : Window
                 "—"));
         }
         _stage = "summary";
-        UsageList.ItemsSource = rows;
+        SyncRows(rows);
         var extra = stats.ComposeVramBytes > 0 || stats.DelayVramBytes > 0
             ? $"    Compose {FormatBytes(stats.ComposeVramBytes)}    Delay {FormatBytes(stats.DelayVramBytes)}"
             : "";
@@ -163,6 +167,20 @@ public partial class ResourceMonitorWindow : Window
             $"OMT {runtime.OutputOmt} (sub {runtime.OutputOmtSubscribed})    NDI {runtime.OutputNdi} (conn {runtime.OutputNdiConnections})    " +
             $"Inputs {session.Inputs.Count}    GPU {gpuText}    RAM {ramText}    VRAM {vramText}{extra}    " +
             $"Render {stats.RenderMs:0.0} / {stats.FrameBudgetMs:0.0} ms{stream}";
+    }
+
+    /// <summary>Only touches the rows whose values changed, so the table stops redrawing every tick.</summary>
+    private void SyncRows(List<Row> rows)
+    {
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (i >= _rows.Count)
+                _rows.Add(rows[i]);
+            else if (!Equals(_rows[i], rows[i]))
+                _rows[i] = rows[i];
+        }
+        while (_rows.Count > rows.Count)
+            _rows.RemoveAt(_rows.Count - 1);
     }
 
     private static string FormatUptime(ulong ms)
