@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Windows.Data;
 
 namespace Eiviz.Host.I18n;
 
@@ -61,7 +60,7 @@ public static class Loc
         public string this[string key] => T(key);
 
         public void Refresh() =>
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(Binding.IndexerName));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
     }
 
     private static readonly Dictionary<string, string> En = new()

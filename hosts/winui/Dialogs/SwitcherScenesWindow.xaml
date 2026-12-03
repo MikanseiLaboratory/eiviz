@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WINUI: Window has no Height/Width/WindowStartupLocation/ResizeMode; the constructor sets them through HostWindows. -->
+<!-- WINUI: Window has no Resources property, so the ListBox style lives on the root panel. -->
+<Window
+    x:Class="Eiviz.Host.Dialogs.SwitcherScenesWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:input="using:Microsoft.UI.Xaml.Input"
+    Title="Scenes">
+    <controls:DockPanel Margin="16" Background="{ThemeResource DialogBackground}">
+        <controls:DockPanel.Resources>
+            <Style x:Key="SceneListStyle" TargetType="ListBox">
+                <Setter Property="Background" Value="#222222"/>
+                <Setter Property="Foreground" Value="#EEEEEE"/>
+                <Setter Property="BorderBrush" Value="#555555"/>
+            </Style>
+        </controls:DockPanel.Resources>
+        <StackPanel controls:DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <!-- WINUI: Button has no IsDefault/IsCancel; accelerators keep Enter and Escape meaning the same.
+                 MinHeight=0 keeps the WPF 28px height, which WinUI's default button minimum would raise. -->
+            <Button Content="OK" Width="88" Height="28" MinHeight="0" Click="Ok_Click">
+                <Button.KeyboardAccelerators>
+                    <input:KeyboardAccelerator Key="Enter"/>
+                </Button.KeyboardAccelerators>
+            </Button>
+            <Button Content="Cancel" Width="88" Height="28" MinHeight="0" Margin="8,0,0,0" Click="Cancel_Click">
+                <Button.KeyboardAccelerators>
+                    <input:KeyboardAccelerator Key="Escape"/>
+                </Button.KeyboardAccelerators>
+            </Button>
+        </StackPanel>
+        <StackPanel>
+            <RadioButton x:Name="AllBox" GroupName="Mode" Margin="0,0,0,6" Checked="Mode_Changed"/>
+            <RadioButton x:Name="IncludeBox" GroupName="Mode" Margin="0,0,0,6" Checked="Mode_Changed"/>
+            <RadioButton x:Name="ExcludeBox" GroupName="Mode" Margin="0,0,0,8" Checked="Mode_Changed"/>
+            <ListBox x:Name="SceneList" Height="240" Style="{StaticResource SceneListStyle}"/>
+        </StackPanel>
+    </controls:DockPanel>
+</Window>

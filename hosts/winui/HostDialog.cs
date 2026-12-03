@@ -19,8 +19,8 @@ internal static class HostDialog
             panel.Background = background;
         if (window.Content is Control control)
         {
-            if (Brush("DialogBackground") is { } background)
-                control.Background = background;
+            if (Brush("DialogBackground") is { } controlBackground)
+                control.Background = controlBackground;
             if (Brush("TextForeground") is { } foreground)
                 control.Foreground = foreground;
         }

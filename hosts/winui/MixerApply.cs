@@ -2,7 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Windows;
+using Microsoft.UI.Xaml;
 using Eiviz.Host.Dialogs;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
@@ -824,15 +824,15 @@ internal static class MixerApply
 
     private static void ReportUserError(string message, string title)
     {
-        var app = Application.Current;
+        var app = Application.Current as App;
         if (app is null)
             return;
-        _ = app.Dispatcher.BeginInvoke(() =>
+        Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(() =>
         {
             if (app.MainWindow is Window window)
-                MessageBox.Show(window, message, title);
+                HostMessage.Show(window, message, title);
             else
-                MessageBox.Show(message, title);
+                HostMessage.Show(message, title);
         });
     }
 }

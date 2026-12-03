@@ -2,12 +2,230 @@
 <Application
     x:Class="Eiviz.Host.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:host="using:Eiviz.Host">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <ResourceDictionary Source="ms-appx:///Themes/Theme.xaml" />
             </ResourceDictionary.MergedDictionaries>
+
+            <host:BoolToOpacityConverter x:Key="BoolToOpacity" WhenTrue="0.45" WhenFalse="1.0" />
+
+            <!--
+              The operator-facing look is a flat broadcast-console style: square corners,
+              one-pixel borders, no accent colour from the system. These templates keep that
+              while letting WinUI drive the common states.
+            -->
+            <Style TargetType="Button">
+                <Setter Property="Background" Value="{ThemeResource ButtonBackground}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextForeground}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ButtonBorder}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="8,4" />
+                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid x:Name="Root"
+                                  Background="{TemplateBinding Background}"
+                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                  BorderThickness="{TemplateBinding BorderThickness}"
+                                  CornerRadius="0">
+                                <ContentPresenter
+                                    x:Name="ContentPresenter"
+                                    Padding="{TemplateBinding Padding}"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    Foreground="{TemplateBinding Foreground}" />
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="Root"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0.82" Duration="0" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="Root"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0.65" Duration="0" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="Root"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0.5" Duration="0" />
+                                            </Storyboard>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style TargetType="ToggleButton">
+                <Setter Property="Background" Value="{ThemeResource ToggleOffBackground}" />
+                <Setter Property="Foreground" Value="{ThemeResource ToggleOffForeground}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ToggleOffBorder}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="8,4" />
+                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Grid x:Name="Root"
+                                  Background="{TemplateBinding Background}"
+                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                  BorderThickness="{TemplateBinding BorderThickness}"
+                                  CornerRadius="0">
+                                <ContentPresenter
+                                    x:Name="ContentPresenter"
+                                    Padding="{TemplateBinding Padding}"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    Foreground="{TemplateBinding Foreground}" />
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="Root"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0.85" Duration="0" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="Root"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0.7" Duration="0" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="Root"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0.5" Duration="0" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Checked">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="{ThemeResource ToggleOnBackground}" />
+                                                <Setter Target="Root.BorderBrush" Value="{ThemeResource ToggleOnBorder}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleOnForeground}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedPointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="{ThemeResource ToggleOnBackground}" />
+                                                <Setter Target="Root.BorderBrush" Value="{ThemeResource ToggleOnBorder}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleOnForeground}" />
+                                            </VisualState.Setters>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="Root"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0.85" Duration="0" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedPressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="{ThemeResource ToggleOnBackground}" />
+                                                <Setter Target="Root.BorderBrush" Value="{ThemeResource ToggleOnBorder}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ToggleOnForeground}" />
+                                            </VisualState.Setters>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="Root"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0.7" Duration="0" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedDisabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="{ThemeResource ToggleOnBackground}" />
+                                                <Setter Target="Root.BorderBrush" Value="{ThemeResource ToggleOnBorder}" />
+                                            </VisualState.Setters>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="Root"
+                                                                 Storyboard.TargetProperty="Opacity"
+                                                                 To="0.5" Duration="0" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Indeterminate" />
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style TargetType="TextBox">
+                <Setter Property="Background" Value="{ThemeResource FieldBackground}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextForeground}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ButtonBorder}" />
+                <Setter Property="CornerRadius" Value="0" />
+            </Style>
+
+            <Style TargetType="PasswordBox">
+                <Setter Property="Background" Value="{ThemeResource FieldBackground}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextForeground}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ButtonBorder}" />
+                <Setter Property="CornerRadius" Value="0" />
+            </Style>
+
+            <Style TargetType="ComboBox">
+                <Setter Property="Background" Value="{ThemeResource FieldBackground}" />
+                <Setter Property="Foreground" Value="{ThemeResource ComboForeground}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ButtonBorder}" />
+                <Setter Property="CornerRadius" Value="0" />
+            </Style>
+
+            <Style TargetType="ComboBoxItem">
+                <Setter Property="Foreground" Value="{ThemeResource ComboForeground}" />
+                <Setter Property="Background" Value="{ThemeResource FieldBackground}" />
+            </Style>
+
+            <Style TargetType="ListBox">
+                <Setter Property="Background" Value="{ThemeResource ListBackground}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextForeground}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ButtonBorder}" />
+            </Style>
+
+            <Style TargetType="ListView">
+                <Setter Property="Background" Value="{ThemeResource ListBackground}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextForeground}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ButtonBorder}" />
+            </Style>
+
+            <Style TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{ThemeResource TextForeground}" />
+                <Setter Property="MinWidth" Value="0" />
+            </Style>
+
+            <Style TargetType="CheckBox">
+                <Setter Property="Foreground" Value="{ThemeResource TextForeground}" />
+                <Setter Property="MinWidth" Value="0" />
+            </Style>
+
+            <Style TargetType="Slider">
+                <Setter Property="Foreground" Value="{ThemeResource TextForeground}" />
+            </Style>
+
+            <Style TargetType="ScrollViewer">
+                <Setter Property="Background" Value="Transparent" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

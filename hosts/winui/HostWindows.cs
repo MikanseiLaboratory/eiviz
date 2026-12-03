@@ -58,12 +58,30 @@ internal static class HostWindows
         presenter.IsMinimizable = false;
     }
 
+    /// <summary>
+    /// WPF's <c>Width</c>/<c>Height</c> are device-independent pixels; <c>AppWindow</c>
+    /// sizes the client area in physical pixels. The ported windows kept their WPF
+    /// numbers, so the conversion has to happen here or every dialog shrinks on a scaled
+    /// display.
+    /// </summary>
     public static void SetClientSize(Window window, int width, int height)
     {
         if (width <= 0 || height <= 0)
             return;
-        window.AppWindow.ResizeClient(new SizeInt32(width, height));
+        var dpi = NativeMethods.GetDpiForWindow(Handle(window));
+        var scale = dpi > 0 ? dpi / 96.0 : 1.0;
+        window.AppWindow.ResizeClient(new SizeInt32(
+            Math.Max(1, (int)Math.Round(width * scale)),
+            Math.Max(1, (int)Math.Round(height * scale))));
     }
+
+    /// <summary>
+    /// The smallest client size a window may be dragged to. WinUI has no
+    /// <c>OverlappedPresenter.MinWidth</c>; the limit is enforced from
+    /// <c>WM_GETMINMAXINFO</c>, which needs a window subclass and is not wired yet, so
+    /// callers that only want a floor should keep their default size instead.
+    /// </summary>
+    public static void SetMinSize(Window window, int width, int height) { _ = (window, width, height); }
 
     public static void CenterOnOwner(Window window, Window? owner)
     {

@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Markup;
 using Eiviz.Host.I18n;
@@ -11,7 +12,7 @@ namespace Eiviz.Host;
 /// <see cref="Loc.Source"/>, so a language switch still updates every label at once.
 /// </summary>
 [MarkupExtensionReturnType(ReturnType = typeof(Binding))]
-internal sealed class LocExtension : MarkupExtension
+public sealed class LocExtension : MarkupExtension
 {
     public string Key { get; set; } = string.Empty;
 
