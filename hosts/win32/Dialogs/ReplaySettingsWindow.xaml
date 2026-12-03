@@ -81,7 +81,7 @@
                      and its free space is read from the mixer. -->
                 <!-- WINUI: WinUI has no GridView, so the columns are a Grid inside the row
                      template, titled by the Grid above the list. -->
-                <Grid Margin="0,8,12,0">
+                <Grid Margin="0,8,20,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" MinWidth="240"/>
                         <ColumnDefinition Width="140"/>
@@ -96,11 +96,11 @@
                     <TextBlock Grid.Column="2" Style="{StaticResource ColumnTitle}"
                                Text="{host:LocExtension Key=replay.angle}"/>
                 </Grid>
-                <ListView x:Name="StorageList" Style="{StaticResource ReplayList}" Height="130"
+                <ListView x:Name="StorageList" Style="{StaticResource ReplayList}" Height="130" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           SelectionMode="Single">
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="0,0,12,0">
+                            <Grid Margin="0,0,20,0">
                                 <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" MinWidth="240"/>
                         <ColumnDefinition Width="140"/>
@@ -245,7 +245,7 @@
                           ScrollViewer.HorizontalScrollBarVisibility="Auto">
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="0,0,12,0">
+                            <Grid Margin="0,0,20,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="170"/>
                                     <ColumnDefinition Width="100"/>

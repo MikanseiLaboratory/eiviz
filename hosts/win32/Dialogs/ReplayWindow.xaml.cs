@@ -2448,7 +2448,19 @@ public partial class ReplayWindow : Window
         AngleGridScroller.Visibility = _multiview ? Visibility.Visible : Visibility.Collapsed;
         LiveBox.Visibility = _multiview ? Visibility.Collapsed : Visibility.Visible;
         SetLit(MultiviewButton, _multiview, Color.FromArgb(255, 0x7F, 0xD1, 0x4B));
-        RefreshAngleGrid();
+        if (_multiview)
+        {
+            RefreshAngleGrid();
+            return;
+        }
+        // The live swapchain sat hidden behind the angle grid; rebuild the monitor so
+        // the mixer presents into it again instead of leaving the last frame on screen.
+        LiveMonitor.ReleaseNative();
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            RetargetMonitors();
+            LiveMonitor.RefreshSize();
+        });
     }
 
     /// <summary>

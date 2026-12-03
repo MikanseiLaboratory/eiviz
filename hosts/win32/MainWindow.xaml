@@ -119,7 +119,7 @@
                                     <Button controls:DockPanel.Dock="Right" Content="+" Width="28" Height="22" Click="AddTransition_Click" />
                                     <TextBlock Text="{host:LocExtension Key=chrome.transitions}" FontWeight="Bold" VerticalAlignment="Center" />
                                 </controls:DockPanel>
-                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Visible">
                                     <StackPanel x:Name="TransitionPanel" />
                                 </ScrollViewer>
                                 <Slider x:Name="TBar" Grid.Row="2" Orientation="Horizontal" Minimum="0" Maximum="1"
