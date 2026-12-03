@@ -576,6 +576,9 @@ public partial class MainWindow
             var expander = new Expander
             {
                 IsExpanded = _transitionExpanded.Contains(index),
+                // The header is a ToggleButton: without this it sizes to its text, so "Cut 1f"
+                // and "Fade 30f" end up different widths.
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Foreground = ThemeLookup.Brush("TextForeground"),
                 Background = ThemeLookup.Brush("PanelBackground"),
                 BorderBrush = selected
@@ -776,52 +779,70 @@ public partial class MainWindow
 
     private UIElement BuildTransitionKindGrid(TransitionPreset preset, MixingUnitEntry unit, int index)
     {
-        var open = _kindMenuGroup.TryGetValue(index, out var stored)
-            ? stored
-            : TransitionCatalog.Info(preset.Kind).Group;
         var root = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
         var groups = new UniformGrid { Columns = 4 };
-        foreach (var group in new[] { TransitionGroup.Basic, TransitionGroup.Wipe, TransitionGroup.Motion, TransitionGroup.Shader })
-        {
-            var captured = group;
-            var button = TransitionGroupTab(TransitionCatalog.GroupName(group), open == group);
-            button.Click += (_, _) =>
-            {
-                _kindMenuGroup[index] = captured;
-                RebuildTransitions();
-            };
-            groups.Children.Add(button);
-        }
-        root.Children.Add(groups);
+        var kinds = new UniformGrid { Columns = 3, Margin = new Thickness(0, 2, 0, 0) };
+        TransitionGroup Current() => _kindMenuGroup.TryGetValue(index, out var stored)
+            ? stored
+            : TransitionCatalog.Info(preset.Kind).Group;
 
-        var grid = new UniformGrid { Columns = 3, Margin = new Thickness(0, 2, 0, 0) };
-        foreach (var item in TransitionCatalog.All.Where(item => item.Group == open))
+        void BuildGroups()
         {
-            var kind = item.Kind;
-            var button = TransitionPickerButton(item.Label, preset.Kind == kind);
-            button.Tag = kind;
-            button.Click += (_, _) =>
+            groups.Children.Clear();
+            var openGroup = Current();
+            foreach (var group in new[] { TransitionGroup.Basic, TransitionGroup.Wipe, TransitionGroup.Motion, TransitionGroup.Shader })
             {
-                preset.Kind = kind;
-                preset.Softness = TransitionCatalog.DefaultSoftness(kind);
-                preset.Param = TransitionCatalog.DefaultParam(kind);
-                var duration = TransitionCatalog.DefaultDurationValue(kind);
-                if (duration > 0)
-                    preset.DurationValue = duration;
-                var direction = TransitionCatalog.DefaultDirection(kind);
-                if (direction.HasValue)
-                    preset.Direction = direction.Value;
-                _kindMenuGroup[index] = item.Group;
-                if (kind == MixerNative.TransitionCustom && string.IsNullOrWhiteSpace(preset.CustomWgsl))
+                var captured = group;
+                var tab = TransitionGroupTab(TransitionCatalog.GroupName(group), openGroup == group);
+                tab.Click += (_, _) =>
                 {
-                    preset.CustomWgsl = CustomWgslWindow.WgslTemplate;
-                    MixerNative.SetCustomWgsl(unit.Id, preset.CustomWgsl);
-                }
-                RebuildTransitions();
-            };
-            grid.Children.Add(button);
+                    // Only the two grids below the header change, so the panel is not
+                    // rebuilt: the preset rows keep their expansion and the deck does not
+                    // flash while the operator browses the groups.
+                    _kindMenuGroup[index] = captured;
+                    BuildGroups();
+                    BuildKinds();
+                };
+                groups.Children.Add(tab);
+            }
         }
-        root.Children.Add(grid);
+
+        void BuildKinds()
+        {
+            kinds.Children.Clear();
+            var openGroup = Current();
+            foreach (var item in TransitionCatalog.All.Where(item => item.Group == openGroup))
+            {
+                var kind = item.Kind;
+                var button = TransitionPickerButton(item.Label, preset.Kind == kind);
+                button.Tag = kind;
+                button.Click += (_, _) =>
+                {
+                    preset.Kind = kind;
+                    preset.Softness = TransitionCatalog.DefaultSoftness(kind);
+                    preset.Param = TransitionCatalog.DefaultParam(kind);
+                    var duration = TransitionCatalog.DefaultDurationValue(kind);
+                    if (duration > 0)
+                        preset.DurationValue = duration;
+                    var direction = TransitionCatalog.DefaultDirection(kind);
+                    if (direction.HasValue)
+                        preset.Direction = direction.Value;
+                    _kindMenuGroup[index] = item.Group;
+                    if (kind == MixerNative.TransitionCustom && string.IsNullOrWhiteSpace(preset.CustomWgsl))
+                    {
+                        preset.CustomWgsl = CustomWgslWindow.WgslTemplate;
+                        MixerNative.SetCustomWgsl(unit.Id, preset.CustomWgsl);
+                    }
+                    RebuildTransitions();
+                };
+                kinds.Children.Add(button);
+            }
+        }
+
+        BuildGroups();
+        BuildKinds();
+        root.Children.Add(groups);
+        root.Children.Add(kinds);
         return root;
     }
 

@@ -96,7 +96,7 @@
                     <TextBlock Grid.Column="2" Style="{StaticResource ColumnTitle}"
                                Text="{host:LocExtension Key=replay.angle}"/>
                 </Grid>
-                <ListView x:Name="StorageList" Style="{StaticResource ReplayList}" Height="130" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                <ListView x:Name="StorageList" Style="{StaticResource ReplayList}" MinHeight="90" MaxHeight="200" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           SelectionMode="Single">
                     <ListView.ItemTemplate>
                         <DataTemplate>
