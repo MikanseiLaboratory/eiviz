@@ -17,17 +17,24 @@ internal static class FilePicker
         string? suggestedFileName = null,
         string? commitButtonText = null)
     {
-        var picker = new FileOpenPicker();
-        Initialize(picker, owner);
-        picker.SuggestedStartLocation = PickerLocationId.VideosLibrary;
-        if (commitButtonText is not null)
-            picker.CommitButtonText = commitButtonText;
-        foreach (var extension in extensions ?? [])
-            picker.FileTypeFilter.Add(extension);
-        if (picker.FileTypeFilter.Count == 0)
-            picker.FileTypeFilter.Add("*");
-        var file = await picker.PickSingleFileAsync();
-        return file?.Path;
+        try
+        {
+            var picker = new FileOpenPicker();
+            Initialize(picker, owner);
+            if (commitButtonText is not null)
+                picker.CommitButtonText = commitButtonText;
+            foreach (var extension in extensions ?? [])
+                picker.FileTypeFilter.Add(NormalizeExtension(extension));
+            if (picker.FileTypeFilter.Count == 0)
+                picker.FileTypeFilter.Add("*");
+            var file = await picker.PickSingleFileAsync();
+            return file?.Path;
+        }
+        catch (Exception ex)
+        {
+            HostLog.Write("ERROR", $"open picker failed: {ex}");
+            return null;
+        }
     }
 
     public static async Task<string?> PickSaveAsync(
@@ -66,5 +73,20 @@ internal static class FilePicker
             return;
         var handle = HostWindows.Handle(owner);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
+    }
+    /// <summary>
+    /// WinRT filters take extensions (`.mp4`), not wildcard patterns (`*.mp4` or `mp4`);
+    /// passing a pattern makes PickSingleFileAsync fail with E_INVALIDARG.
+    /// </summary>
+    private static string NormalizeExtension(string extension)
+    {
+        var value = extension.Trim();
+        if (value is "*" or "*.*")
+            return "*";
+        if (value.StartsWith("*."))
+            value = value[1..];
+        else if (!value.StartsWith('.'))
+            value = "." + value;
+        return value;
     }
 }
