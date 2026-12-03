@@ -202,14 +202,15 @@ the platform import step differs. The selected profile is logged at startup as
 | Frame upload | ReBAR or Vulkan host-visible ring | Unified-memory shared `MTLTexture` ring | Vulkan staging/host-visible |
 | NDI ingest | ReBAR / Vulkan ingest ring | Unified-memory ring with frame leases | Vulkan ingest ring |
 | MP4 export | Media Foundation hardware H.264/HEVC | AVAssetWriter / VideoToolbox H.264/HEVC | Not available |
-| Live RTMP video | OpenH264 (software) | VideoToolbox H.264 (OpenH264 fallback) | OpenH264 (software) |
+| Live RTMP video | OpenH264 (software) | VideoToolbox H.264 (hardware required, no silent fallback) | OpenH264 (software) |
 | Replay encode | VMX1 CPU encoder; GPU ring copies pixels | VMX1 CPU encoder; GPU ring copies pixels | VMX1 CPU encoder |
 | DeckLink I/O | Pro module + hardware | Not supported | Pro module + hardware |
 
 macOS is not using a software decode path where Windows uses hardware: decode is
 VideoToolbox and the decoded surface is imported into Metal without a CPU copy. MP4 export
-also uses the platform media engine. On macOS, live RTMP now uses the VideoToolbox H.264
-encoder and falls back to OpenH264 only when hardware encoding is unavailable. Replay
+also uses the platform media engine. On macOS, live RTMP requires the VideoToolbox H.264
+hardware encoder and fails at start when it is unavailable; it never switches to OpenH264
+on its own, and OpenH264 runs on the CPU only when it is chosen explicitly. Replay
 remains software on every platform. The main macOS
 performance trade-off is GPU throughput versus a large discrete Windows GPU, not an
 architectural copy or decode penalty.
@@ -217,8 +218,11 @@ architectural copy or decode penalty.
 macOS deliberately keeps the VideoToolbox H.264 path local to the RTMP module rather than
 forcing a cross-platform encoder interface. The RTMP muxer already consumes AVCC and the
 SPS/PPS sequence header, so the macOS path can bypass OpenH264 without changing the wire
-format. OpenH264 remains the fallback when VideoToolbox hardware encoding is unavailable.
-Replay still uses the VMX1 codec rather than H.264.
+format. The H.264 and AAC OS encoders are used through Shiguredo's Rust bindings
+(`shiguredo_video_toolbox` / `shiguredo_audio_toolbox`) instead of a hand-written
+Objective-C shim. A reference frame count above one (B-frames) is refused at stream start,
+because it cannot be answered by the one-frame-at-a-time RTMP loop. Replay still uses the
+VMX1 codec rather than H.264.
 
 ### Measured baseline (M3 MacBook Air)
 
@@ -230,22 +234,23 @@ network outputs. The `eiviz stats` line reports `render_ms`, the frame budget, R
 | Scenario | Process CPU | `render_ms` | Notes |
 |---|---|---|---|
 | Four units + multiview + still | ~22 % | 1.3–1.7 ms | 1.0 GB RSS, 654 MB VRAM |
-| Add file + camera | ~31 % | 1.3–1.9 ms | NV12 decode + VideoToolbox transfer |
+| Add file + camera | ~31 % | 1.3–1.9 ms | NV12 decode + CoreImage conversion |
 | Add OMT + NDI outputs | ~130 % during switching | 1.3–2.9 ms | NDI's CPU SpeedHQ encode dominates |
 | Outputs disabled | ~45 % | 1.3–2.0 ms | same video/camera load |
 
 The frame budget at 59.94 Hz is 16.68 ms, so composition itself keeps roughly a 6–12×
 margin. `surface_lost` stayed zero and no frame deadline was missed. RSS stayed near 1.35 GB
 and VRAM near 682 MB with four units. The largest cost is the NDI SDK's software encoder;
-it is CPU on every platform. OMT can skip encode when no receiver is subscribed. AVFoundation now delivers NV12 and a
-`VTPixelTransferSession` converts it to BGRA before the zero-copy Metal import. That
+it is CPU on every platform. OMT can skip encode when no receiver is subscribed. AVFoundation delivers NV12 and
+CoreImage (Metal) converts it to BGRA before the zero-copy Metal import. That
 removed the previous AVFoundation BGRA conversion from the CPU path and dropped the
 file+camera case from about 47 % to 31 %.
 
 The ARM64 `yuv422_to_bgra` kernel was scalar; a NEON version now converts 1080p in
 1.51 ms instead of 5.21 ms (about 3.5× faster) on the same M3. That kernel is used where
-YUV 4:2:2 is converted on the CPU; the macOS AVFoundation path uses NV12 plus a
-VideoToolbox transfer instead.
+YUV 4:2:2 is converted on the CPU; the macOS AVFoundation path uses NV12 plus a CoreImage
+conversion instead (a VideoToolbox transfer session shares the encoder's VideoToolbox
+channel, so it is not used).
 
 These numbers are one machine and one preset, not a Windows comparison. The headless
 session and commands are reproducible through `eivizctl`; the stats line is emitted by
@@ -325,7 +330,7 @@ Vulkan Video; Metal plus VideoToolbox is the native path.
 
 | Codec | Hardware encode | Hardware decode | Current eiviz use |
 |---|---|---|---|
-| H.264 | Yes | Yes | MP4 export; RTMP uses VideoToolbox with OpenH264 fallback |
+| H.264 | Yes | Yes | MP4 export; RTMP uses VideoToolbox with the hardware encoder required |
 | HEVC | Yes | Yes | MP4 export |
 | AV1 | No | Yes | Not used |
 | ProRes | Yes | — | Not used |

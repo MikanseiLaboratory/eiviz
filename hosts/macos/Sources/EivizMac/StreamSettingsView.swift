@@ -249,8 +249,9 @@ private struct EncodeProfileCard: View {
                         meteredToggle(L10n.t("settings.backgroundDetect"), meters.background, L10n.t("settings.backgroundDetectHint"), $encoder.backgroundDetection, enabled: support.background)
                         meteredToggle(L10n.t("settings.adaptiveQuant"), meters.quant, L10n.t("settings.adaptiveQuantHint"), $encoder.adaptiveQuant, enabled: support.adaptiveQuant)
                         meteredToggle(L10n.t("settings.sceneChange"), meters.scene, L10n.t("settings.sceneChangeHint"), $encoder.sceneChange, enabled: support.sceneChange)
-                        // macOS streams video only until AudioToolbox AAC is linked, so this
-                        // switch is not in the Windows page.
+                        // Publishing without audio is a choice, not a limitation: macOS
+                        // streams AAC-LC through AudioToolbox. The Windows page has no
+                        // equivalent switch yet.
                         Toggle(L10n.t("settings.videoOnly"), isOn: $encoder.videoOnly)
                             .toggleStyle(.checkbox)
                             .disabled(controlLocked)
@@ -283,9 +284,11 @@ private struct EncodeProfileCard: View {
     }
 
     private var encoderHint: String {
-        encoder.encoder == "MediaFoundation"
-            ? L10n.t("settings.encoderHintMediaFoundation")
-            : L10n.t("settings.encoderHintOpenH264")
+        switch encoder.encoder {
+        case "MediaFoundation": L10n.t("settings.encoderHintMediaFoundation")
+        case "VideoToolbox": L10n.t("settings.encoderHintVideoToolbox")
+        default: L10n.t("settings.encoderHintOpenH264")
+        }
     }
 
     // MARK: - Controls
@@ -802,11 +805,13 @@ struct EncoderSupport {
     static func of(_ encoder: String) -> EncoderSupport {
         switch encoder {
         case "VideoToolbox":
-            // `vt_preset_supported` in the module: automatic threads and the
-            // OpenH264-shaped preset only. It refuses a pinned count and any
-            // other combination at stream start.
+            // `vt_preset_supported` in the module: automatic threads, the
+            // OpenH264-shaped preset and one reference frame only. More than one
+            // reference frame means B-frames, which the one-frame-at-a-time RTMP
+            // loop cannot answer because the crate cannot close VideoToolbox's
+            // delay queue; the module refuses it at stream start.
             return EncoderSupport(
-                threads: false, complexity: true, refFrames: true, entropy: true,
+                threads: false, complexity: true, refFrames: false, entropy: true,
                 deblock: false, background: false, adaptiveQuant: false, sceneChange: false,
                 threadsValue: 0, deblockValue: true, backgroundValue: true,
                 adaptiveQuantValue: false, sceneChangeValue: false
