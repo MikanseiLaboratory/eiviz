@@ -103,7 +103,7 @@ public partial class MainWindow
             LabelAnchor = _session.Settings.MultiviewLabelAnchor,
             LabelSize = _session.Settings.MultiviewLabelSize,
             LabelUnit = _session.Settings.MultiviewLabelUnit,
-            AlwaysOnTop = true
+            AlwaysOnTop = false
         };
         layout.EnsureTiles();
         layout.SeedDefaultBuses(unitId);

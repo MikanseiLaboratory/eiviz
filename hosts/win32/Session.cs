@@ -900,7 +900,7 @@ public sealed class MultiviewLayout
     public MvLabelAnchor? LabelAnchor { get; set; }
     public float? LabelSize { get; set; }
     public MvLabelUnit? LabelUnit { get; set; }
-    public bool AlwaysOnTop { get; set; } = true;
+    public bool AlwaysOnTop { get; set; } = false;
     public ulong GpuId => MixerNative.MultiviewBase | Id;
     public override string ToString() => Name;
 
@@ -1009,7 +1009,7 @@ public sealed class MixingUnitEntry
     public List<ulong> OverlaysOnAir { get; } = [];
     public MuAudio Audio { get; set; } = new();
     public AudioLinkMode AudioLink { get; set; } = AudioLinkMode.Follow;
-    public bool AlwaysOnTop { get; set; } = true;
+    public bool AlwaysOnTop { get; set; } = false;
     public ulong PreviewSceneId { get; set; }
     public ulong ProgramSceneId { get; set; }
     public SwitcherSceneFilter SwitcherSceneFilter { get; set; } = SwitcherSceneFilter.All;
@@ -1588,7 +1588,7 @@ public sealed class Session
             LabelAnchor = Settings.MultiviewLabelAnchor,
             LabelSize = Settings.MultiviewLabelSize,
             LabelUnit = Settings.MultiviewLabelUnit,
-            AlwaysOnTop = true
+            AlwaysOnTop = false
         };
         layout.EnsureTiles();
         layout.SeedDefaultBuses(unit);

@@ -791,7 +791,7 @@ internal static class SessionStore
                 FpsDen = FpsDen == 0 ? 1_001 : FpsDen,
                 Audio = Audio.Clone(),
                 AudioLink = AudioLink,
-                AlwaysOnTop = AlwaysOnTop ?? true,
+                AlwaysOnTop = AlwaysOnTop ?? false,
                 PreviewSceneId = PreviewSceneId,
                 ProgramSceneId = ProgramSceneId,
                 SwitcherSceneFilter = SwitcherSceneFilter
@@ -859,7 +859,7 @@ internal static class SessionStore
                 LabelAnchor = LabelAnchor ?? session.Settings.MultiviewLabelAnchor,
                 LabelSize = LabelSize ?? session.Settings.MultiviewLabelSize,
                 LabelUnit = LabelUnit ?? session.Settings.MultiviewLabelUnit,
-                AlwaysOnTop = AlwaysOnTop ?? true
+                AlwaysOnTop = AlwaysOnTop ?? false
             };
             foreach (var tile in Tiles)
                 layout.Tiles.Add(tile);
