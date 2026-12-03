@@ -33,6 +33,13 @@ if (-not $DataDir) {
     $DataDir = Join-Path ([System.IO.Path]::GetTempPath()) ("eiviz-smoke-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 }
 New-Item -ItemType Directory -Force $DataDir | Out-Null
+if ($Fixture -and (Test-Path $Fixture)) {
+    # The host saves into the session it opened, so use a copy: a smoke/perf run must not
+    # rewrite the session fixture that is checked in.
+    $fixtureCopy = Join-Path $DataDir 'session.eivz'
+    Copy-Item $Fixture $fixtureCopy -Force
+    $Fixture = $fixtureCopy
+}
 @{
     renderer           = $Renderer
     nativeApiEnabled   = $false
