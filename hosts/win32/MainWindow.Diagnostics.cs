@@ -54,7 +54,7 @@ public partial class MainWindow
     {
         var strip = new MeterStrip(
             MeterKind.Input, input.Id, input.ListLabel, input.Gain, input.Mute,
-            showFader: false, showOpen: true, showRoutes: input.Kind != InputKind.Mix);
+            showFader: true, showOpen: true, showRoutes: input.Kind != InputKind.Mix);
         if (input.Kind != InputKind.Mix)
         {
             strip.SetRoutes(_session.Units, input.AudioUnits, FollowUnits(input));

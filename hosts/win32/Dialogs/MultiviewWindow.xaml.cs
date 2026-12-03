@@ -12,6 +12,7 @@ public partial class MultiviewWindow : Window
     private Session _session => ((App)Application.Current).Session;
     private readonly MultiviewLayout _layout;
     private bool _fullscreen;
+    private SizeInt32 _savedClient;
     private bool _suppressPresent;
     // WINUI: WindowStyle/WindowState/ResizeMode collapse into the OverlappedPresenter, so fullscreen
     // only has to remember whether the window was resizable.
@@ -46,6 +47,9 @@ public partial class MultiviewWindow : Window
                 app.Backend.BindMultiview(MultiviewHost, layout);
             _layout.PushPresentInterval(_session.Settings);
         };
+        // Detach before the HWND goes away: the mixer presents into the child window, and a
+        // surface released only in Closed leaves a frame racing the destroyed window.
+        AppWindow.Closing += (_, _) => MultiviewHost.ReleaseNative();
         Closed += (_, _) => MultiviewHost.ReleaseNative();
     }
 
@@ -180,6 +184,7 @@ public partial class MultiviewWindow : Window
         if (!_fullscreen)
         {
             _savedResizable = HostWindows.Presenter(this).IsResizable;
+            _savedClient = AppWindow.ClientSize;
             _fullscreen = true;
             Chrome.Visibility = Visibility.Collapsed;
             HostWindows.MakeBorderless(this);
@@ -187,11 +192,15 @@ public partial class MultiviewWindow : Window
         }
         else
         {
-            Chrome.Visibility = Visibility.Visible;
             var presenter = HostWindows.Presenter(this);
-            presenter.Restore();
+            // Put the frame back before restoring: restoring first leaves the client rect
+            // measured without a title bar, so the header ended up under the caption buttons.
             presenter.SetBorderAndTitleBar(true, true);
+            presenter.Restore();
             HostWindows.SetResizeMode(this, _savedResizable);
+            if (_savedClient.Width > 0 && _savedClient.Height > 0)
+                AppWindow.ResizeClient(_savedClient);
+            Chrome.Visibility = Visibility.Visible;
             _fullscreen = false;
             DispatcherQueue.TryEnqueue(SnapWindowToAspect);
         }
