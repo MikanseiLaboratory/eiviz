@@ -32,9 +32,9 @@ internal static class ColorPick
         {
             var (r, g, b) = get();
             var win = new Window { Title = "Color" };
-            var red = new Slider { Minimum = 0, Maximum = 1, Value = Clamp01(r) };
-            var green = new Slider { Minimum = 0, Maximum = 1, Value = Clamp01(g) };
-            var blue = new Slider { Minimum = 0, Maximum = 1, Value = Clamp01(b) };
+            var red = new Slider { Minimum = 0, Maximum = 1, StepFrequency = 0.001, Value = Clamp01(r) };
+            var green = new Slider { Minimum = 0, Maximum = 1, StepFrequency = 0.001, Value = Clamp01(g) };
+            var blue = new Slider { Minimum = 0, Maximum = 1, StepFrequency = 0.001, Value = Clamp01(b) };
             var preview = new Border { Height = 28, Margin = new Thickness(0, 8, 0, 8) };
             void RefreshPreview() =>
                 preview.Background = new SolidColorBrush(ToColor((float)red.Value, (float)green.Value, (float)blue.Value));

@@ -55,7 +55,7 @@
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="TransitionPanel"/>
                     </ScrollViewer>
-                    <Slider x:Name="TBar" Grid.Row="2" Orientation="Horizontal" Minimum="0" Maximum="1"
+                    <Slider x:Name="TBar" Grid.Row="2" Orientation="Horizontal" Minimum="0" Maximum="1" StepFrequency="0.001"
                             HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
                             Margin="8,12,8,16" Height="18"
                             ValueChanged="TBar_ValueChanged"

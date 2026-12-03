@@ -122,7 +122,7 @@
                                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Visible">
                                     <StackPanel x:Name="TransitionPanel" />
                                 </ScrollViewer>
-                                <Slider x:Name="TBar" Grid.Row="2" Orientation="Horizontal" Minimum="0" Maximum="1"
+                                <Slider x:Name="TBar" Grid.Row="2" Orientation="Horizontal" Minimum="0" Maximum="1" StepFrequency="0.001"
                                         HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
                                         Margin="8,12,8,16" Height="18"
                                         ValueChanged="TBar_ValueChanged"
@@ -163,7 +163,7 @@
                                             Content="▶" Click="VideoPlay_Click" />
                                     <Button x:Name="VideoRestart" controls:DockPanel.Dock="Right" Width="72" Height="32"
                                             Content="Restart" Click="VideoRestart_Click" />
-                                    <Slider x:Name="VideoSeek" Minimum="0" Maximum="1" VerticalAlignment="Center"
+                                    <Slider x:Name="VideoSeek" Minimum="0" Maximum="1" StepFrequency="0.001" VerticalAlignment="Center"
                                             ValueChanged="VideoSeek_ValueChanged"
                                             PointerPressed="VideoSeek_DragStarted"
                                             PointerReleased="VideoSeek_DragCompleted" />
