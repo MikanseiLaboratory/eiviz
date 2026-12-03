@@ -799,12 +799,14 @@ public partial class MainWindow
                 var tab = TransitionGroupTab(TransitionCatalog.GroupName(group), openGroup == group);
                 tab.Click += (_, _) =>
                 {
-                    // Only the two grids below the header change, so the panel is not
-                    // rebuilt: the preset rows keep their expansion and the deck does not
-                    // flash while the operator browses the groups.
                     _kindMenuGroup[index] = captured;
-                    BuildGroups();
-                    BuildKinds();
+                    // Rebuilding the grid inside its own click removes the button that is
+                    // still handling the event; let the click finish first.
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        BuildGroups();
+                        BuildKinds();
+                    });
                 };
                 groups.Children.Add(tab);
             }
