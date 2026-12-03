@@ -104,6 +104,7 @@ mod tests {
         assert_pair("DeckLink", "deckLink", OutputTransport::DeckLink);
         assert_pair("Rtmp", "rtmp", OutputTransport::Rtmp);
         assert_pair("DeckLink", "deckLink", InputKind::DeckLink);
+        assert_pair("Desktop", "desktop", InputKind::Desktop);
         assert_pair("Wasapi", "wasapi", AudioDeviceKind::Wasapi);
         assert_pair("CoreAudio", "coreAudio", AudioDeviceKind::CoreAudio);
         assert_pair("Auto", "auto", Renderer::Auto);

@@ -6,7 +6,9 @@ use windows::Win32::Graphics::Direct3D::{
     D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
 };
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_TEXTURE2D_DESC,
+    D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+    D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_RESOURCE_MISC_SHARED,
+    D3D11_RESOURCE_MISC_SHARED_NTHANDLE, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, ID3D11Device,
     ID3D11DeviceContext, ID3D11Multithread, ID3D11Resource, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Direct3D11on12::{D3D11On12CreateDevice, ID3D11On12Device2};
@@ -24,7 +26,7 @@ use windows::Win32::Graphics::Dxgi::{
 use windows::Win32::Media::MediaFoundation::{
     IMFDXGIBuffer, IMFDXGIDeviceManager, IMFSample, MFCreateDXGIDeviceManager,
 };
-use windows::core::{IUnknown, Interface};
+use windows::core::{IUnknown, Interface, PCWSTR};
 
 use crate::convert::Nv12Converter;
 use crate::device::GpuDevice;
@@ -272,5 +274,91 @@ impl DxgiVideo {
                 false,
             ))
         }
+    }
+
+    /// Creates a BGRA texture on a capture D3D11 device and opens the same
+    /// allocation on the wgpu D3D12 device.
+    ///
+    /// `SHARED` and `SHARED_NTHANDLE` produce an NT handle that D3D12 can open.
+    /// The capture thread finishes each GPU copy before the wgpu copy starts,
+    /// so no keyed mutex is needed.
+    pub fn create_shared_bgra(
+        &self,
+        device: &ID3D11Device,
+        width: u32,
+        height: u32,
+    ) -> Result<(ID3D11Texture2D, ID3D12Resource), String> {
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: width.max(2),
+            Height: height.max(2),
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
+            CPUAccessFlags: 0,
+            MiscFlags: (D3D11_RESOURCE_MISC_SHARED.0 | D3D11_RESOURCE_MISC_SHARED_NTHANDLE.0)
+                as u32,
+        };
+        let mut texture = None;
+        unsafe {
+            device
+                .CreateTexture2D(&desc, None, Some(&mut texture))
+                .map_err(|e| format!("create shared BGRA texture: {e}"))?;
+        }
+        let texture = texture.ok_or_else(|| "CreateTexture2D returned no texture".to_string())?;
+        let resource1: IDXGIResource1 = texture
+            .cast()
+            .map_err(|e| format!("query shared texture resource: {e}"))?;
+        let access = DXGI_SHARED_RESOURCE_READ.0 | DXGI_SHARED_RESOURCE_WRITE.0;
+        let handle = unsafe { resource1.CreateSharedHandle(None, access, PCWSTR::null()) }
+            .map_err(|e| format!("create shared texture handle: {e}"))?;
+        let mut resource12 = None;
+        let opened = unsafe {
+            self.device12
+                .OpenSharedHandle::<ID3D12Resource>(handle, &mut resource12)
+        };
+        unsafe {
+            let _ = CloseHandle(handle);
+        }
+        opened.map_err(|e| format!("open shared texture on D3D12: {e}"))?;
+        Ok((
+            texture,
+            resource12.ok_or_else(|| "OpenSharedHandle returned no resource".to_string())?,
+        ))
+    }
+
+    /// Copies a shared BGRA texture that a capture device filled into the ring.
+    ///
+    /// The producer waits for its own GPU copy before this runs and this copy
+    /// completes before it returns, so the two devices never use the allocation
+    /// at the same time. That serialization is what the keyed mutex would
+    /// otherwise provide; an NT handle alone is enough.
+    pub fn import_shared_bgra(
+        &self,
+        gpu: &GpuVideoContext,
+        ring: &mut crate::convert::VideoGpuRing,
+        resource: &ID3D12Resource,
+        width: u32,
+        height: u32,
+        pts: i64,
+    ) -> Result<crate::upload::GpuVideoFrame, String> {
+        if width == 0 || height == 0 {
+            return Err("captured frame has no visible area".into());
+        }
+        gpu.convert.copy_bgra(
+            &gpu.device,
+            &gpu.queue,
+            ring,
+            resource.clone(),
+            width,
+            height,
+            pts,
+            false,
+        )
     }
 }

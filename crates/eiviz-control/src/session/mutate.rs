@@ -179,6 +179,7 @@ pub fn apply(document: &mut Document, mutation: SessionMutation) -> ControlResul
                 capture_height: 0,
                 capture_fps_num: 0,
                 capture_fps_den: 0,
+                desktop_cursor: true,
                 tags,
                 mix_source: crate::session::MixSource::MuProgram,
                 mix_target_id: 0,

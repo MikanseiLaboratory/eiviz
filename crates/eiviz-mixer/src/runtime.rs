@@ -16,14 +16,14 @@ use crate::{
     mixer_audio_set_headphone_listen, mixer_audio_set_input, mixer_audio_set_unit_link,
     mixer_audio_unit_bus_set, mixer_bind_multiview, mixer_capabilities, mixer_create_unit,
     mixer_decklink_connect, mixer_define_generator, mixer_define_mix_input, mixer_define_scene,
-    mixer_destroy_scene, mixer_destroy_source, mixer_destroy_unit, mixer_load_still,
-    mixer_ndi_connect, mixer_omt_connect, mixer_omt_discover, mixer_omt_set_quality,
-    mixer_output_add_ex, mixer_output_remove, mixer_set_bus_colors, mixer_set_frame_buffer,
-    mixer_set_live_save, mixer_set_master_fps, mixer_set_mv_label, mixer_set_ndi_gpu_upload,
-    mixer_set_rebar_optimization, mixer_snapshot, mixer_stream_destination_add,
-    mixer_stream_destination_remove, mixer_stream_encoder_add, mixer_stream_encoder_devices,
-    mixer_stream_encoder_remove, mixer_unit_configure, mixer_video_seek, mixer_video_set_loop,
-    mixer_video_set_playing, mixer_video_start_ex,
+    mixer_desktop_start, mixer_destroy_scene, mixer_destroy_source, mixer_destroy_unit,
+    mixer_load_still, mixer_ndi_connect, mixer_omt_connect, mixer_omt_discover,
+    mixer_omt_set_quality, mixer_output_add_ex, mixer_output_remove, mixer_set_bus_colors,
+    mixer_set_frame_buffer, mixer_set_live_save, mixer_set_master_fps, mixer_set_mv_label,
+    mixer_set_ndi_gpu_upload, mixer_set_rebar_optimization, mixer_snapshot,
+    mixer_stream_destination_add, mixer_stream_destination_remove, mixer_stream_encoder_add,
+    mixer_stream_encoder_devices, mixer_stream_encoder_remove, mixer_unit_configure,
+    mixer_video_seek, mixer_video_set_loop, mixer_video_set_playing, mixer_video_start_ex,
 };
 
 pub(crate) fn control() -> &'static Mutex<ControlService> {
@@ -375,6 +375,21 @@ impl MixerPort for ProcessMixer {
             map_abi(mixer_video_seek(spec.id, spec.position_hns))?;
         }
         Ok(())
+    }
+
+    fn desktop_start(&mut self, spec: DesktopStartApply) -> ControlResult<()> {
+        let target =
+            CString::new(spec.target).map_err(|error| ControlError::invalid(error.to_string()))?;
+        map_abi(unsafe {
+            mixer_desktop_start(
+                spec.id,
+                target.as_ptr(),
+                u32::from(spec.cursor),
+                spec.fps_num,
+                spec.fps_den,
+                spec.frame_buffer_frames,
+            )
+        })
     }
 
     fn omt_connect(&mut self, spec: LiveConnectApply) -> ControlResult<()> {
@@ -1031,6 +1046,10 @@ impl MixerPort for ProcessMixer {
 
     fn discover_uvc_modes(&self, device_id: &str) -> ControlResult<String> {
         encode_capture_modes(device_id)
+    }
+
+    fn discover_desktop(&self) -> ControlResult<String> {
+        Ok(crate::desktop::targets_json())
     }
 
     fn discover_audio(&self) -> ControlResult<String> {
