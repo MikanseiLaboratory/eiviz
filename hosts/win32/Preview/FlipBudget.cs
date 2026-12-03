@@ -41,8 +41,13 @@ internal static class FlipBudget
 
     public static int Limit => EffectiveMax();
 
+    /// <summary>
+    /// The cap exists for the flip-model HWND swapchains the WPF host used: DXGI limits how
+    /// many of those a process can hold. The WinUI path presents into composition swapchains,
+    /// which do not share that limit, so only the Vulkan child-HWND path is capped now.
+    /// </summary>
     public static bool EnforcesLimit =>
-        OperatingSystem.IsWindows() && MixerNative.Backend() == 1;
+        OperatingSystem.IsWindows() && MixerNative.Backend() != 1;
 
     public static bool TryOpen(int surfaces, Window? owner = null)
     {
