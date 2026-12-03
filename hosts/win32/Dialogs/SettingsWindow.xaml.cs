@@ -169,7 +169,7 @@ public sealed partial class SettingsWindow : Window, IModalDialog
     {
         if (_suppressCategory)
             return;
-        if (DisplayPanel is null || PerformancePanel is null || MultiviewPanel is null || AudioBusPanel is null || AdvancedPanel is null || WebApiPanel is null || LicensePanel is null || StreamPanel is null)
+        if (DisplayPanel is null || PerformancePanel is null || MultiviewPanel is null || AudioBusPanel is null || WebApiPanel is null || LicensePanel is null || StreamPanel is null)
             return;
         var index = CategoryList.SelectedIndex;
         if (index == 3 && !PlanGate.EncodeSettingsOpen)
@@ -203,10 +203,8 @@ public sealed partial class SettingsWindow : Window, IModalDialog
         MultiviewPanel.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
         AudioBusPanel.Visibility = index == 5 ? Visibility.Visible : Visibility.Collapsed;
         WebApiPanel.Visibility = index == 6 ? Visibility.Visible : Visibility.Collapsed;
-        AdvancedPanel.Visibility = index == 7 ? Visibility.Visible : Visibility.Collapsed;
-        LicensePanel.Visibility = index == 8 ? Visibility.Visible : Visibility.Collapsed;
+        LicensePanel.Visibility = index == 7 ? Visibility.Visible : Visibility.Collapsed;
         if (index == 7)
-        if (index == 8)
             RefreshLicense();
     }
 

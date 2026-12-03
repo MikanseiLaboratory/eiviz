@@ -73,7 +73,7 @@ description: セッションに保存される設定ウィンドウの項目
 - **WebSocket**: eivizネイティブのProtobuf制御API（既定ポート: 9400）。ループバック（127.0.0.1）以外へバインドする場合は認証トークンが必須です。
 - **ブラウザのOrigin制限**: WebブラウザからWebSocketに接続する場合は、環境変数`EIVIZ_API_ALLOWED_ORIGINS`に対象のOriginまたは`*`を指定する必要があります。
 
-## 詳細設定
+## プレビューウィンドウ数
 
 プレビューウィンドウ数にホスト側の上限はありません。DirectX 12 では composition スワップチェーンに提示するため、以前の WPF 版にあった flip-model の同時数制限がありません。多数開くとGPU負荷は増えます。
 

@@ -122,7 +122,7 @@ If the HTTP port is already in use, eiviz shows a warning and attempts to bind t
 
 Endpoints and Functions are in [Compatibility APIs](/en/developers/compatibility/) and the [Function Reference](/en/developers/function-reference/).
 
-## Advanced
+## Preview windows
 
 There is no host-side limit on how many preview windows can be open at once. DirectX 12 presents into composition swapchains, which do not have the flip-model cap the WPF host had. Opening many windows still costs GPU time.
 

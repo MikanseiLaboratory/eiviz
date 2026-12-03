@@ -563,7 +563,6 @@ public static class Loc
         ["settings.audioHelp"] = "This page chooses the headphone output device. Click the headphone icon on a Mixing Unit or Input meter to listen to it. None keeps the mix off the device. WASAPI and ASIO send it to a device; map Left/Right onto device channels.",
         ["settings.headphoneCopy"] = "Headphone copies the cued MU Bus",
         ["settings.showAdvanced"] = "Show Advanced Settings",
-        ["settings.advanced"] = "Advanced",
         ["settings.license"] = "License",
         ["settings.licenseTicket"] = "License ticket",
         ["settings.licenseInstall"] = "Install",
@@ -1412,7 +1411,6 @@ public static class Loc
         ["settings.audioHelp"] = "ヘッドホンの出力デバイスを選びます。メーターのヘッドホンアイコンを押すと、そのMixing UnitまたはInputの音が出ます。Noneはデバイスへ送りません。WASAPIとASIOはデバイスへ送り、Left/Rightをチャンネルへ割り当てます。",
         ["settings.headphoneCopy"] = "ヘッドホンはCUE中のMU Busをコピー",
         ["settings.showAdvanced"] = "詳細設定を表示",
-        ["settings.advanced"] = "詳細",
         ["settings.license"] = "ライセンス",
         ["settings.licenseTicket"] = "ライセンスチケット",
         ["settings.licenseInstall"] = "適用",
@@ -1626,7 +1624,6 @@ public static class Loc
         ["action.Mutate session"] = "セッションの変更",
     };
 }
-
 
 
 
