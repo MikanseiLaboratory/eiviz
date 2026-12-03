@@ -772,8 +772,6 @@ public partial class MainWindow
         var now = Environment.TickCount64;
         if (_sceneEditorOpen || now - _sceneEditorGuard < 400)
             return;
-        if (!HostRole.IsRemote && !FlipBudget.TryOpen(1, this))
-            return;
         _sceneEditorOpen = true;
         try
         {
@@ -821,8 +819,6 @@ public partial class MainWindow
             existing.Activate();
             return;
         }
-        if (!FlipBudget.TryOpen(2, this))
-            return;
         // WINUI: WinUI has no Owner/Topmost properties; the switcher takes the owner and
         // applies the unit's always-on-top flag itself.
         var window = new SwitcherWindow(unit, unit.AlwaysOnTop ? this : null);
@@ -1328,7 +1324,6 @@ public partial class MainWindow
             || _session.Settings.FrameBufferFrames != dialog.Settings.FrameBufferFrames;
         // Apply only what this dialog changed; see SessionSettings.ApplyChanges.
         SessionSettings.ApplyChanges(_session.Settings, dialog.OpenedWith, dialog.Settings);
-        FlipBudget.Configure(_session.Settings.FlipSwapchainLimit);
         AppPrefs.Current.NativeApiEnabled = _session.Settings.NativeApiEnabledValue;
         AppPrefs.Current.NativeApiPort = _session.Settings.NativeApiPort;
         AppPrefs.Current.Save();

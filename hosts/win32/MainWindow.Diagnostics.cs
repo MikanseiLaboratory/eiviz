@@ -309,8 +309,7 @@ public partial class MainWindow
         MixerStats stats = default;
         unsafe
         {
-            if (MixerNative.CopyStats(&stats) == 0)
-                FlipBudget.ObserveLost(stats.SurfaceLost);
+            MixerNative.CopyStats(&stats);
         }
         ResourceText.Text = _resources.Line();
         RefreshReplayStatus();

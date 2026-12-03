@@ -1271,7 +1271,6 @@ public sealed class SessionSettings
         Apply(opened.DefaultMultiviewUnitId, edited.DefaultMultiviewUnitId, value => live.DefaultMultiviewUnitId = value);
         Apply(opened.FrameBufferFrames, edited.FrameBufferFrames, value => live.FrameBufferFrames = value);
         Apply(opened.DefaultPresentInterval, edited.DefaultPresentInterval, value => live.DefaultPresentInterval = value);
-        Apply(opened.FlipSwapchainLimit, edited.FlipSwapchainLimit, value => live.FlipSwapchainLimit = value);
         Apply(opened.InternalColorFormat, edited.InternalColorFormat, value => live.InternalColorFormat = value);
         Apply(opened.RebarOptimization, edited.RebarOptimization, value => live.RebarOptimization = value);
         Apply(opened.NdiGpuUpload, edited.NdiGpuUpload, value => live.NdiGpuUpload = value);
@@ -1318,7 +1317,6 @@ public sealed class SessionSettings
     /// <see cref="DefaultPresentInterval"/>.
     /// </summary>
     public uint ReplayPresentInterval { get; set; }
-    public uint FlipSwapchainLimit { get; set; }
     public InternalColorFormat InternalColorFormat { get; set; } = InternalColorFormat.Uyvy;
     public bool? RebarOptimization { get; set; } = true;
     public bool? RebarDirectSample { get; set; } = false;
@@ -1391,8 +1389,6 @@ public sealed class SessionSettings
         ReplayPresentInterval = ReplayPresentInterval == 0
             ? 0
             : MultiviewLayout.ClampPresentInterval(ReplayPresentInterval);
-        if (FlipSwapchainLimit is not (0 or 4 or 6 or 8 or 10 or 12 or 16))
-            FlipSwapchainLimit = 0;
         RebarOptimization = RebarOptimization != false;
         NdiGpuUpload = NdiGpuUpload != false;
         PreviewColor = RgbColor.FromOrDefault(PreviewColor, RgbColor.PreviewDefault);

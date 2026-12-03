@@ -31,7 +31,6 @@ public partial class App : Application
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         HostLog.Install();
-        GpuPresentStore.Load();
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         Loc.Apply(AppPrefs.Current.Language);
         ThemeService.Apply(AppPrefs.Current.Theme);
@@ -147,7 +146,6 @@ public partial class App : Application
         using var allowClose = OnAirLock.AllowClose();
         var previous = MainWindow as MainWindow;
         previous?.CloseOwnedSurfaces();
-        FlipBudget.Reset();
         ReplaceSession(session);
         var next = new MainWindow();
         if (previous is not null)
@@ -192,7 +190,6 @@ public partial class App : Application
                 Session.Settings.MasterFpsNum,
                 Session.Settings.MasterFpsDen),
             "GPU mixer initialization");
-        FlipBudget.Configure(Session.Settings.FlipSwapchainLimit);
         MixerNative.VideoFormat = Session.Settings.InternalColorFormat == InternalColorFormat.Bgra
             ? MixerNative.FormatBgra
             : MixerNative.FormatUyvy;
@@ -227,7 +224,6 @@ public partial class App : Application
                 1),
             "GPU mixer initialization");
         MixerNative.DefineGenerator(MixerNative.Black, MixerNative.GenSolid, 0, 0, 0, 1, 0);
-        FlipBudget.Configure(0);
         RemoteVideoCatalog.Start();
         Backend = new DisconnectedRemoteBackend();
     }

@@ -63,7 +63,6 @@ public sealed partial class SettingsWindow : Window, IModalDialog
             DefaultMultiviewUnitId = session.Settings.DefaultMultiviewUnitId,
             FrameBufferFrames = session.Settings.FrameBufferFrames,
             DefaultPresentInterval = session.Settings.DefaultPresentInterval,
-            FlipSwapchainLimit = session.Settings.FlipSwapchainLimit,
             InternalColorFormat = session.Settings.InternalColorFormat,
             RebarOptimization = session.Settings.RebarOptimizationEnabled,
             NdiGpuUpload = session.Settings.NdiGpuUploadEnabled,
@@ -101,7 +100,6 @@ public sealed partial class SettingsWindow : Window, IModalDialog
         SelectTag(BufferBox, Settings.FrameBufferFrames.ToString());
         SelectTag(ColorFormatBox, Settings.InternalColorFormat == InternalColorFormat.Bgra ? "bgra" : "uyvy");
         SelectTag(MvPresentBox, MultiviewLayout.ClampPresentInterval(Settings.DefaultPresentInterval == 0 ? 2 : Settings.DefaultPresentInterval).ToString());
-        SelectTag(FlipBudgetBox, Settings.FlipSwapchainLimit.ToString());
         MvUnitBox.ItemsSource = session.Units;
         MvUnitBox.SelectedItem = session.Units.FirstOrDefault(item => item.Id == Settings.DefaultMultiviewUnitId)
             ?? session.Units.FirstOrDefault();
@@ -126,7 +124,6 @@ public sealed partial class SettingsWindow : Window, IModalDialog
         WebApiWsPortBox.Text = Settings.NativeApiPort.ToString();
         WebApiUserBox.Text = Settings.VmixApiUser;
         WebApiPasswordBox.Password = Settings.VmixApiPassword;
-        RefreshFlipBudgetUsage();
     }
 
     public SessionSettings Settings { get; }
@@ -209,15 +206,10 @@ public sealed partial class SettingsWindow : Window, IModalDialog
         AdvancedPanel.Visibility = index == 7 ? Visibility.Visible : Visibility.Collapsed;
         LicensePanel.Visibility = index == 8 ? Visibility.Visible : Visibility.Collapsed;
         if (index == 7)
-            RefreshFlipBudgetUsage();
         if (index == 8)
             RefreshLicense();
     }
 
-    private void RefreshFlipBudgetUsage()
-    {
-        FlipBudgetUsage.Text = Loc.Format("settings.flipBudgetUsage", FlipBudget.Used, FlipBudget.Limit);
-    }
 
     private void LicenseInstall_Click(object sender, RoutedEventArgs e)
     {
@@ -378,7 +370,6 @@ public sealed partial class SettingsWindow : Window, IModalDialog
         SelectTag(BufferBox, "3");
         SelectTag(ColorFormatBox, "uyvy");
         SelectTag(MvPresentBox, "3");
-        SelectTag(FlipBudgetBox, "0");
         RebarOptBox.IsChecked = _rebarAvailable;
         NdiGpuBox.IsChecked = true;
         Settings.ResetBusColors();
@@ -1856,9 +1847,6 @@ public sealed partial class SettingsWindow : Window, IModalDialog
         if (MvPresentBox.SelectedItem is ComboBoxItem present && present.Tag is string presentTag
             && uint.TryParse(presentTag, out var interval))
             Settings.DefaultPresentInterval = MultiviewLayout.ClampPresentInterval(interval);
-        if (FlipBudgetBox.SelectedItem is ComboBoxItem flip && flip.Tag is string flipTag
-            && uint.TryParse(flipTag, out var flipLimit))
-            Settings.FlipSwapchainLimit = flipLimit is 0 or 4 or 6 or 8 or 10 or 12 or 16 ? flipLimit : 0;
         Settings.RebarOptimization = _rebarAvailable && RebarOptBox.IsChecked == true;
         Settings.NdiGpuUpload = NdiGpuBox.IsChecked == true;
         Settings.VmixApiEnabled = WebApiEnabledBox.IsChecked == true;

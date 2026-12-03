@@ -1147,8 +1147,6 @@ public partial class MainWindow
             _overlay.Activate();
             return;
         }
-        if (!HostRole.IsRemote && !FlipBudget.TryOpen(1, this))
-            return;
         // WINUI: the owner is a constructor argument (WPF set the Owner property) and a
         // modeless window is shown with Activate.
         _overlay = new OverlayWindow(_session, unit, this);

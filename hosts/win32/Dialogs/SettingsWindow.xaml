@@ -170,19 +170,6 @@
                 </ScrollViewer>
             </controls:DockPanel>
             <StackPanel x:Name="AdvancedPanel" Margin="20" Visibility="Collapsed">
-                <TextBlock x:Name="FlipBudgetLabel" Text="{host:LocExtension Key=settings.flipBudget}"/>
-                <ComboBox x:Name="FlipBudgetBox" Margin="0,4,0,4" Width="280" HorizontalAlignment="Left">
-                    <ComboBoxItem Content="{host:LocExtension Key=settings.flipBudgetAuto}" Tag="0"/>
-                    <ComboBoxItem Content="4" Tag="4"/>
-                    <ComboBoxItem Content="6" Tag="6"/>
-                    <ComboBoxItem Content="8" Tag="8"/>
-                    <ComboBoxItem Content="10" Tag="10"/>
-                    <ComboBoxItem Content="12" Tag="12"/>
-                    <ComboBoxItem Content="16" Tag="16"/>
-                </ComboBox>
-                <TextBlock x:Name="FlipBudgetUsage" Margin="0,0,0,8" Foreground="{ThemeResource DimForeground}"/>
-                <TextBlock x:Name="FlipBudgetHelp" TextWrapping="Wrap" Foreground="{ThemeResource DimForeground}"
-                           Text="{host:LocExtension Key=settings.flipBudgetHelp}"/>
             </StackPanel>
             <StackPanel x:Name="WebApiPanel" Margin="20" Visibility="Collapsed">
                 <CheckBox x:Name="WebApiEnabledBox" Content="{host:LocExtension Key=settings.webApiEnabled}"

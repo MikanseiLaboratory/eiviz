@@ -80,8 +80,6 @@ public partial class MainWindow
 
     internal void OpenNewMultiview(ulong unitId)
     {
-        if (!HostRole.IsRemote && !FlipBudget.TryOpen(1, this))
-            return;
         var unit = _session.Units.FirstOrDefault(item => item.Id == unitId) ?? SelectedUnit;
         if (App.IsRemote)
         {
@@ -125,8 +123,6 @@ public partial class MainWindow
             existing.Activate();
             return;
         }
-        if (!FlipBudget.TryOpen(1, this))
-            return;
         var unit = SelectedUnit;
         MixerApply.PushMultiview(layout, unit.Width, unit.Height);
         var window = new MultiviewWindow(_session, layout);

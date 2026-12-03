@@ -129,7 +129,6 @@ public sealed class VideoSurface : UserControl
             _attached = false;
             _sizedWidth = 0;
             _sizedHeight = 0;
-            FlipBudget.End(this);
         }
     }
 
@@ -160,15 +159,12 @@ public sealed class VideoSurface : UserControl
         {
             if (!forceAttach && !AutoAttach)
                 return;
-            if (!FlipBudget.TryBegin(this))
-                return;
             try
             {
                 if (IsMonitor)
                 {
                     if (MonitorId == 0 || SourceId == 0)
                     {
-                        FlipBudget.Cancel(this);
                         return;
                     }
                     MixerNative.ThrowIfFailed(
@@ -191,7 +187,6 @@ public sealed class VideoSurface : UserControl
             }
             catch (Exception ex)
             {
-                FlipBudget.Cancel(this);
                 if (!_loggedAttachFailure || ex.Message != _lastAttachError)
                 {
                     _loggedAttachFailure = true;
