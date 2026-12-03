@@ -122,7 +122,15 @@ public sealed class VideoSurface : UserControl
             var code = IsMonitor
                 ? MixerNative.DetachMonitor(MonitorId)
                 : MixerNative.DetachNative(UnitId, OutputKind, _target!.NativeKind, _target.Handle);
-            MixerNative.ThrowIfFailed(code, "Detach preview surface");
+            // Teardown reaches here from Window.Closed and Unloaded: a surface the mixer never
+            // attached (or one whose mixer is already going away) must not throw, or the
+            // exception takes the process down while the window closes.
+            if (code != 0)
+                HostLog.Write("WARN", $"detach surface failed ({code})");
+        }
+        catch (Exception ex)
+        {
+            HostLog.WriteException(ex);
         }
         finally
         {
