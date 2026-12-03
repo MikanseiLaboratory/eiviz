@@ -579,6 +579,9 @@ public partial class MainWindow
                 // The header is a ToggleButton: without this it sizes to its text, so "Cut 1f"
                 // and "Fade 30f" end up different widths.
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                // The header toggle sizes to its text otherwise; the centre column is a fixed
+                // 260, so one width keeps every preset row identical.
+                Width = 176,
                 Foreground = ThemeLookup.Brush("TextForeground"),
                 Background = ThemeLookup.Brush("PanelBackground"),
                 BorderBrush = selected
