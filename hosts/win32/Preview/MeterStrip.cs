@@ -28,8 +28,23 @@ internal sealed class MeterStrip : StackPanel
     private const string IconMute = "\uE74F";
     private const string IconSettings = "\uE713";
     private const string IconHeadphones = "\uE7F6";
-    private readonly Rectangle _left = MakeBar();
-    private readonly Rectangle _right = MakeBar();
+    private const int MeterSegments = 24;
+    private readonly Rectangle[] _left = Segments();
+    private readonly Rectangle[] _right = Segments();
+    private readonly Rectangle _leftPeakLine = PeakLine();
+    private readonly Rectangle _rightPeakLine = PeakLine();
+    private int _leftLit = -1;
+    private int _rightLit = -1;
+    private static readonly SolidColorBrush SegOff = new(Color.FromArgb(255, 0x2A, 0x2A, 0x2A));
+    private static readonly SolidColorBrush SegGreen = new(Color.FromArgb(255, 0x62, 0xC8, 0x4E));
+    private static readonly SolidColorBrush SegYellow = new(Color.FromArgb(255, 0xE0, 0xC0, 0x40));
+    private static readonly SolidColorBrush SegRed = new(Color.FromArgb(255, 0xE0, 0x52, 0x52));
+    private static readonly SolidColorBrush SegPeak = new(Colors.White);
+
+    private static Rectangle[] Segments() =>
+        Enumerable.Range(0, MeterSegments).Select(_ => new Rectangle()).ToArray();
+
+    private static Rectangle PeakLine() => new() { Height = 2, Fill = SegPeak, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Slider _fader;
     private readonly ToggleButton _mute;
     private readonly TextBlock _dbText;
@@ -111,8 +126,8 @@ internal sealed class MeterStrip : StackPanel
         Children.Add(title);
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         row.Children.Add(Scale());
-        row.Children.Add(Track(_left));
-        row.Children.Add(Track(_right));
+        row.Children.Add(Track(_left, _leftPeakLine));
+        row.Children.Add(Track(_right, _rightPeakLine));
         _fader = new Slider
         {
             Orientation = Orientation.Vertical,
@@ -213,8 +228,10 @@ internal sealed class MeterStrip : StackPanel
         _rightDb = ToDb(right);
         _leftPeak = Math.Max(_leftPeak * 0.82f, ToMeter(left));
         _rightPeak = Math.Max(_rightPeak * 0.82f, ToMeter(right));
-        _left.Height = Math.Max(1, BarHeight * _leftPeak);
-        _right.Height = Math.Max(1, BarHeight * _rightPeak);
+        PaintSegments(_left, ref _leftLit, _leftPeak);
+        PaintSegments(_right, ref _rightLit, _rightPeak);
+        _leftPeakLine.Margin = new Thickness(0, 0, 0, Math.Clamp(_leftPeak * BarHeight - 2, 0, BarHeight - 2));
+        _rightPeakLine.Margin = new Thickness(0, 0, 0, Math.Clamp(_rightPeak * BarHeight - 2, 0, BarHeight - 2));
         var peak = Math.Max(_leftDb, _rightDb);
         _dbText.Text = float.IsNegativeInfinity(peak) ? "−∞ dB" : $"{peak:0} dB";
     }
@@ -355,7 +372,7 @@ internal sealed class MeterStrip : StackPanel
         return canvas;
     }
 
-    private static Border Track(Rectangle fill)
+    private static Border Track(Rectangle[] segments, Rectangle peakLine)
     {
         var track = new Border
         {
@@ -365,20 +382,43 @@ internal sealed class MeterStrip : StackPanel
             Margin = new Thickness(2, 0, 2, 0),
             VerticalAlignment = VerticalAlignment.Bottom
         };
-        // WINUI: WinUI's Canvas has no Bottom attached property, so the fill bar is
-        // bottom-aligned in a Grid and the scale markers are drawn over it in a Canvas.
         var grid = new Grid { Width = 10, Height = BarHeight };
-        fill.Width = 10;
-        fill.VerticalAlignment = VerticalAlignment.Bottom;
-        grid.Children.Add(fill);
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
+        foreach (var segment in segments)
+        {
+            segment.Width = 10;
+            segment.Height = (BarHeight / MeterSegments) - 1;
+            segment.Margin = new Thickness(0, 0.5, 0, 0.5);
+            stack.Children.Add(segment);
+        }
+        grid.Children.Add(stack);
+        peakLine.Width = 10;
+        peakLine.VerticalAlignment = VerticalAlignment.Bottom;
+        grid.Children.Add(peakLine);
         var canvas = new Canvas { Width = 10, Height = BarHeight };
-        var zero = MarkerLine(0);
-        var twenty = MarkerLine(-20);
-        canvas.Children.Add(zero);
-        canvas.Children.Add(twenty);
+        canvas.Children.Add(MarkerLine(0));
+        canvas.Children.Add(MarkerLine(-20));
         grid.Children.Add(canvas);
         track.Child = grid;
         return track;
+    }
+
+    private static void PaintSegments(Rectangle[] segments, ref int lit, float level)
+    {
+        var count = Math.Clamp((int)Math.Round(level * MeterSegments), 0, MeterSegments);
+        if (count == lit)
+            return;
+        lit = count;
+        for (var i = 0; i < MeterSegments; i++)
+        {
+            // Index 0 is the top of the bar, so the lit segments grow upwards from the bottom.
+            var fromBottom = MeterSegments - 1 - i;
+            var brush = fromBottom < count
+                ? (i < 3 ? SegRed : i < 7 ? SegYellow : SegGreen)
+                : SegOff;
+            if (!ReferenceEquals(segments[i].Fill, brush))
+                segments[i].Fill = brush;
+        }
     }
 
     private static Line MarkerLine(float db)
