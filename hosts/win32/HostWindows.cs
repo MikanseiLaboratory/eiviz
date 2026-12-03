@@ -17,6 +17,17 @@ internal static class HostWindows
     public static void Init(Window window)
     {
         WindowRegistry.Add(window);
+        // Mica follows the desktop wallpaper on Windows 11; Windows 10 has no material to
+        // apply, and SystemBackdrop throws there instead of doing nothing.
+        try
+        {
+            if (Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported())
+                window.SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
+        }
+        catch (Exception ex)
+        {
+            HostLog.WriteException(ex);
+        }
         window.Closed += (_, _) => WindowRegistry.Remove(window);
         // Setting RequestedTheme before the window's content is in the live tree does not
         // take: the default theme wins when the window is activated. Apply it once the root

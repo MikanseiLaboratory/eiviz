@@ -83,6 +83,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // Mica only shows through transparent content; the panels keep their own backgrounds.
+        WindowRoot.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         HostWindows.Init(this);
         HostWindows.SetClientSize(this, 1680, 980);
         PreviewHost.OutputKind = MixerNative.OutputPreview;
