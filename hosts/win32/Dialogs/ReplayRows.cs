@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using System.Windows;
+using Microsoft.UI.Xaml;
 
 namespace Eiviz.Host.Dialogs;
 
@@ -30,7 +30,7 @@ internal abstract class ObservableRow : INotifyPropertyChanged
         if (EqualityComparer<T>.Default.Equals(field, value))
             return;
         field = value;
-        Raise(name);
+        Raise(name ?? string.Empty);
     }
 
     /// <summary>
@@ -38,8 +38,10 @@ internal abstract class ObservableRow : INotifyPropertyChanged
     /// shown at all. A row that changes what is visible has to say so, or the list keeps
     /// drawing the cell the old rule produced.
     /// </summary>
-    protected void Raise(params string[] names)
+    protected void Raise(params string[]? names)
     {
+        if (names is null)
+            return;
         foreach (var name in names)
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }

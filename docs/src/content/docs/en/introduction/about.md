@@ -26,7 +26,7 @@ GPU paths drop through wgpu to the native API on that platform and apply extra o
 | Layer | Stack |
 | --- | --- |
 | Mixer (core) | Rust 1.97, wgpu 30 |
-| Windows UI | .NET 10, C# 14, WPF |
+| Windows UI | .NET 10, C# 14, WinUI 3 (Windows App SDK) |
 | Windows GPU | Direct3D 12, Resizable BAR |
 | macOS UI | Swift 6, SwiftUI |
 | macOS GPU | Metal |
@@ -38,9 +38,9 @@ The compositing engine is the mixer (core). It is Rust + wgpu 30, for real-time 
 It builds as a `cdylib` and is called from each host (`hosts/win32` and the others) over an internal C ABI.  
 Session files are owned by the mixer. Save writes the current `.eivz` (in-file history, no embedded media) when that path is already known; Save As picks a new `.eivz`. Export is under the Save menu and writes `.eivzx` (embedded Still/Video, empty history). Opening an export asks for a media folder and a working `.eivz` path. Load Last opens the most recent existing file. A file saved on one OS loads as the same session on another.
 
-### Windows: .NET 10 / C# 14 / WPF / D3D12
+### Windows: .NET 10 / C# 14 / WinUI 3 / D3D12
 
-The Windows host lives in `hosts/win32`. It is .NET 10 and C# 14, with a WPF UI. Video work runs on the GPU. The host reaches through wgpu’s abstraction to Direct3D 12 for extra optimization.
+The Windows host lives in `hosts/win32`. It is .NET 10 and C# 14, with a WinUI 3 UI. Video work runs on the GPU. The host reaches through wgpu’s abstraction to Direct3D 12 for extra optimization.
 
 CPU-to-GPU frame upload uses Resizable BAR (ReBAR), as provided by NVIDIA and others, and writes frames straight into GPU VRAM.  
 Machines without ReBAR lose a lot of that gain, so they are not a recommended baseline. Windows on ARM is not supported ([GitHub issue #80](https://github.com/MikanseiLaboratory/eiviz/issues/80)).

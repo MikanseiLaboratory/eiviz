@@ -8,7 +8,7 @@ eiviz system architecture. The shape is largely the same across platforms.
 ## Shape
 
 eiviz compositing runs as one mixer process.  
-The video and audio state machine is the mixer (Rust + wgpu). Each OS host talks to it over an internal C ABI. Host code lives in `hosts/win32` (WPF), `hosts/macos` (SwiftUI), `hosts/linux` (in development), and `hosts/headless` (the GUI-less host shared by all three OSes). The shared Rust crates live under `crates/`; `hosts/` contains only executable entry points.
+The video and audio state machine is the mixer (Rust + wgpu). Each OS host talks to it over an internal C ABI. Host code lives in `hosts/win32` (WinUI 3), `hosts/macos` (SwiftUI), `hosts/linux` (in development), and `hosts/headless` (the GUI-less host shared by all three OSes). The shared Rust crates live under `crates/`; `hosts/` contains only executable entry points.
 
 The host owns windows, interaction, and preview surfaces.  
 Compose, audio, I/O, and session data live in the mixer. Keeping that work off the UI is how the stack stays fast and portable.
@@ -66,6 +66,18 @@ flowchart LR
 | Scene tiles and similar | Reads back from the GPU | Shows the thumbnail |
 
 There is one mixer per process. The host never receives GPU pointers except live preview surfaces. Inputs, scenes, and Mixing Units are integer ids.
+
+### Native surfaces
+
+The host owns the rectangle the mixer draws into and hands the mixer a native handle; the kind travels through the C ABI as a number.
+
+| Kind | Host | Presentation |
+| --- | --- | --- |
+| 1 | Win32 HWND | DXGI swapchain for that window (Vulkan WSI on Windows) |
+| 2 | AppKit NSView | `CAMetalLayer` attached by wgpu |
+| 3 | WinUI SwapChainPanel | composition swapchain (`CreateSwapChainForComposition` + `SetSwapChain`), DX12 only |
+
+The Windows host renders into a `SwapChainPanel` when the mixer runs on DX12, and into a child HWND when it runs on Vulkan. The mixer turns the handle into a wgpu target in `present.rs::surface_target` — the only place that knows about surface kinds; configuration, format, present mode, resize and rebuild are shared by every OS and backend. Surface creation runs on the host's UI thread (composition panels and AppKit views require it); resizing an existing swapchain runs on the render thread.
 
 The remote-connection process shape is in the diagram above. Operator steps are in [Remote connection](/en/features/remote/).
 

@@ -121,12 +121,18 @@ pub struct OutputExtras {
     pub url: String,
     #[serde(default)]
     pub secret_ref: String,
+    // Stream encoder settings parsed from the host's output JSON. Kept because
+    // `OutputExtras` is an external data surface, even when nothing here reads them.
+    #[allow(dead_code)]
     #[serde(default)]
     pub video_bitrate: u32,
+    #[allow(dead_code)]
     #[serde(default)]
     pub audio_bitrate: u32,
+    #[allow(dead_code)]
     #[serde(default)]
     pub keyint: u32,
+    #[allow(dead_code)]
     #[serde(default)]
     pub video_only: bool,
 }

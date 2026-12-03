@@ -20,6 +20,15 @@
 #ifndef RepoRoot
   #define RepoRoot "..\.."
 #endif
+; The architecture the installer accepts. x64 builds stay installable on Windows on ARM
+; through emulation; a native ARM64 package passes /DMyAppArch=arm64 and
+; /DSourceDir=...\publish\win-arm64. Issue #80 tracks native ARM support.
+#ifndef MyAppArch
+  #define MyAppArch "x64compatible"
+#endif
+#ifndef MyAppInstallIn64BitMode
+  #define MyAppInstallIn64BitMode "x64compatible"
+#endif
 ; An edition build for one event passes its own display name. Everything the
 ; installed copy is found by — AppId, install folder, executable name — stays
 ; "eiviz", so an edition replaces the normal install instead of adding a second
@@ -53,8 +62,8 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile={#MyAppIcon}
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#MyAppArch}
+ArchitecturesInstallIn64BitMode={#MyAppInstallIn64BitMode}
 PrivilegesRequired=admin
 ChangesAssociations=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}

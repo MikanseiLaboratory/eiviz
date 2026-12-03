@@ -35,6 +35,9 @@ extern "C" {
 
 #define EIVIZ_NATIVE_WIN32_HWND 1u
 #define EIVIZ_NATIVE_APPKIT_NSVIEW 2u
+/* WinUI 3 SwapChainPanel (IInspectable*). Windows/DX12 only: the surface is a
+   composition swapchain, so it can only be created on the panel's UI thread. */
+#define EIVIZ_NATIVE_DX12_SWAPCHAIN_PANEL 3u
 
 #define EIVIZ_TRANSITION_CUT 0u
 #define EIVIZ_TRANSITION_FADE 1u

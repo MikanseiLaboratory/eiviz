@@ -1,4 +1,3 @@
-using System.Windows;
 using Eiviz.Host.I18n;
 
 namespace Eiviz.Host.Dialogs;

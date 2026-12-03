@@ -1,11 +1,12 @@
 using System.IO;
-using System.Windows;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Eiviz.Host.Interop;
-using Microsoft.Win32;
 
 namespace Eiviz.Host.Dialogs;
 
-public partial class CustomWgslWindow : Window
+public sealed partial class CustomWgslWindow : Window, IModalDialog
 {
     public const string WgslTemplate =
         """
@@ -18,25 +19,27 @@ public partial class CustomWgslWindow : Window
         }
         """;
 
-    public CustomWgslWindow(string? wgsl)
+    public CustomWgslWindow(Window? owner, string? wgsl)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 720, 520);
+        HostWindows.CenterOnOwner(this, owner);
         Editor.Text = string.IsNullOrWhiteSpace(wgsl) ? WgslTemplate : wgsl;
         Validate(silent: true);
     }
 
     public string Wgsl { get; private set; } = "";
+    public bool? Result { get; set; }
 
-    private void Load_Click(object sender, RoutedEventArgs e)
+    private async void Load_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
-        {
-            Filter = "WGSL (*.wgsl)|*.wgsl|All files (*.*)|*.*",
-            CheckFileExists = true
-        };
-        if (dialog.ShowDialog(this) != true)
+        // WINUI: Microsoft.Win32.OpenFileDialog is gone; FilePicker is the WinUI chooser and it is async.
+        var path = await FilePicker.PickOpenAsync(this, [".wgsl", "*"]);
+        if (path is null)
             return;
-        Editor.Text = File.ReadAllText(dialog.FileName);
+        Editor.Text = File.ReadAllText(path);
         Validate(silent: false);
     }
 
@@ -47,19 +50,22 @@ public partial class CustomWgslWindow : Window
         if (!Validate(silent: false))
             return;
         Wgsl = Editor.Text;
-        DialogResult = true;
+        Result = true;
+        Close();
     }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 
     private bool Validate(bool silent)
     {
         var code = MixerNative.ValidateCustomWgsl(Editor.Text);
         if (code == 0)
         {
-            StatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+            StatusText.Foreground = new SolidColorBrush(Colors.LightGreen);
             StatusText.Text = "Valid WGSL. user_transition will be used.";
             return true;
         }
-        StatusText.Foreground = System.Windows.Media.Brushes.Salmon;
+        StatusText.Foreground = new SolidColorBrush(Colors.Salmon);
         var error = MixerNative.LastErrorText();
         StatusText.Text = string.IsNullOrWhiteSpace(error) ? "Invalid WGSL." : error;
         if (!silent)

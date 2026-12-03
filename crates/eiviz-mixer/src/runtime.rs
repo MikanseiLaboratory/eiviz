@@ -23,7 +23,7 @@ use crate::{
     mixer_set_rebar_optimization, mixer_snapshot, mixer_stream_destination_add,
     mixer_stream_destination_remove, mixer_stream_encoder_add, mixer_stream_encoder_devices,
     mixer_stream_encoder_remove, mixer_unit_configure, mixer_video_seek, mixer_video_set_loop,
-    mixer_video_set_playing, mixer_video_start, mixer_video_start_ex,
+    mixer_video_set_playing, mixer_video_start_ex,
 };
 
 pub(crate) fn control() -> &'static Mutex<ControlService> {

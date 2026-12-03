@@ -8,7 +8,9 @@ use std::time::Duration;
 use crate::upload::AudioInputStore;
 
 use super::graph::{DEVICE_ASIO, DEVICE_COREAUDIO, DEVICE_WASAPI};
-use super::info::{CAPTURE_MODE_ENDPOINT_LOOPBACK, CAPTURE_MODE_PROCESS_LOOPBACK};
+#[cfg(target_os = "macos")]
+use super::info::CAPTURE_MODE_ENDPOINT_LOOPBACK;
+use super::info::CAPTURE_MODE_PROCESS_LOOPBACK;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AudioCaptureSpec {

@@ -11,8 +11,9 @@ pub fn set_thread_qos(qos: u32) {
 }
 
 pub const QOS_USER_INTERACTIVE: u32 = 0x21;
+/// Used by the macOS video pump only; the class has no meaning elsewhere.
+#[cfg(target_os = "macos")]
 pub const QOS_USER_INITIATED: u32 = 0x19;
-pub const QOS_UTILITY: u32 = 0x11;
 
 #[cfg(not(target_os = "macos"))]
 pub fn set_thread_qos(_qos: u32) {}

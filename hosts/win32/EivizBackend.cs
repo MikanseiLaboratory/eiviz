@@ -1,7 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Windows;
+using Microsoft.UI.Xaml;
 using Eiviz.Host.Interop;
 using Eiviz.Host.Media;
 using Eiviz.Host.Preview;
@@ -107,9 +107,9 @@ internal interface IEivizBackend
     void SetBusGain(ulong busId, float gain, bool mute);
     void SetInputGain(ulong inputId, IReadOnlyList<ulong> units, float gain, bool mute);
     IReadOnlyList<PublishedVideoOutput> PublishedOutputs();
-    void BindPreviewProgram(SwapchainHost preview, SwapchainHost program, ulong unitId);
-    void BindMainMultiview(SwapchainHost host);
-    void BindMultiview(SwapchainHost host, MultiviewLayout layout);
+    void BindPreviewProgram(VideoSurface preview, VideoSurface program, ulong unitId);
+    void BindMainMultiview(VideoSurface host);
+    void BindMultiview(VideoSurface host, MultiviewLayout layout);
     void SyncPublishedVideo();
     void Dispose();
 }
@@ -686,15 +686,15 @@ internal sealed class LocalEivizBackend : IEivizBackend
     public IReadOnlyList<PublishedVideoOutput> PublishedOutputs() =>
         Application.Current is App app ? HostPresentation.From(app.Session) : [];
 
-    public void BindPreviewProgram(SwapchainHost preview, SwapchainHost program, ulong unitId)
+    public void BindPreviewProgram(VideoSurface preview, VideoSurface program, ulong unitId)
     {
         preview.RetargetUnit(unitId, MixerNative.OutputPreview);
         program.RetargetUnit(unitId, MixerNative.OutputProgram);
     }
 
-    public void BindMainMultiview(SwapchainHost host) => _ = host;
+    public void BindMainMultiview(VideoSurface host) => _ = host;
 
-    public void BindMultiview(SwapchainHost host, MultiviewLayout layout) =>
+    public void BindMultiview(VideoSurface host, MultiviewLayout layout) =>
         host.RetargetMonitor(layout.MonitorId, layout.GpuId);
 
     public void SyncPublishedVideo() { }
@@ -1079,13 +1079,13 @@ internal sealed class RemoteEivizBackend : IEivizBackend
     public IReadOnlyList<PublishedVideoOutput> PublishedOutputs() =>
         Application.Current is App app ? HostPresentation.From(app.Session) : [];
 
-    public void BindPreviewProgram(SwapchainHost preview, SwapchainHost program, ulong unitId) =>
+    public void BindPreviewProgram(VideoSurface preview, VideoSurface program, ulong unitId) =>
         _presenter.Bind(preview, program, RemoteVideoCatalog.FromPrefs(true), RemoteVideoCatalog.FromPrefs(false));
 
-    public void BindMainMultiview(SwapchainHost host) =>
+    public void BindMainMultiview(VideoSurface host) =>
         _presenter.BindMainMultiview(host, RemoteVideoCatalog.FromPrefsMultiview());
 
-    public void BindMultiview(SwapchainHost host, MultiviewLayout layout) =>
+    public void BindMultiview(VideoSurface host, MultiviewLayout layout) =>
         _presenter.BindMultiview(host, layout, PublishedOutputs());
 
     public void SyncPublishedVideo() => _presenter.Sync(PublishedOutputs());
@@ -1127,7 +1127,7 @@ internal sealed class RemoteVideoPresenter
     public bool MultiviewOk { get; private set; }
     public string VideoWarn { get; private set; } = "";
 
-    public void Bind(SwapchainHost preview, SwapchainHost program, RemoteVideoChoice previewChoice, RemoteVideoChoice programChoice)
+    public void Bind(VideoSurface preview, VideoSurface program, RemoteVideoChoice previewChoice, RemoteVideoChoice programChoice)
     {
         Disconnect(MainMultiviewSourceId);
         MultiviewOk = false;
@@ -1138,7 +1138,7 @@ internal sealed class RemoteVideoPresenter
         RefreshLive();
     }
 
-    public void BindMainMultiview(SwapchainHost host, RemoteVideoChoice choice)
+    public void BindMainMultiview(VideoSurface host, RemoteVideoChoice choice)
     {
         Disconnect(PreviewSourceId);
         Disconnect(ProgramSourceId);
@@ -1149,13 +1149,13 @@ internal sealed class RemoteVideoPresenter
         RefreshLive();
     }
 
-    internal static void BindIdleSurfaces(SwapchainHost preview, SwapchainHost program)
+    internal static void BindIdleSurfaces(VideoSurface preview, VideoSurface program)
     {
         BindSurface(preview, PreviewMonitor, MixerNative.Black);
         BindSurface(program, ProgramMonitor, MixerNative.Black);
     }
 
-    private static void BindSurface(SwapchainHost host, ulong monitorId, ulong sourceId) =>
+    private static void BindSurface(VideoSurface host, ulong monitorId, ulong sourceId) =>
         host.RetargetMonitor(monitorId, sourceId);
 
     public void RefreshLive()
@@ -1193,7 +1193,7 @@ internal sealed class RemoteVideoPresenter
         return "";
     }
 
-    public void BindMultiview(SwapchainHost host, MultiviewLayout layout, IReadOnlyList<PublishedVideoOutput> outputs)
+    public void BindMultiview(VideoSurface host, MultiviewLayout layout, IReadOnlyList<PublishedVideoOutput> outputs)
     {
         SyncMultiview(outputs);
         BindOne(host, MultiviewMonitor | (layout.Id << 8), SourceForMultiview(outputs, layout.GpuId));
@@ -1270,7 +1270,7 @@ internal sealed class RemoteVideoPresenter
         return true;
     }
 
-    private void BindOne(SwapchainHost host, ulong monitorId, ulong? sourceId)
+    private void BindOne(VideoSurface host, ulong monitorId, ulong? sourceId)
     {
         if (sourceId is ulong id)
             host.RetargetMonitor(monitorId, id);
@@ -1499,9 +1499,9 @@ internal static class RemoteVideoCatalog
                 if (changed)
                 {
                     var handler = Updated;
-                    var dispatcher = Application.Current?.Dispatcher;
-                    if (handler is not null && dispatcher is not null && !dispatcher.HasShutdownStarted)
-                        dispatcher.BeginInvoke(handler);
+                    var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+                    if (handler is not null && queue is not null)
+                        queue.TryEnqueue(() => handler());
                 }
             }
             catch
@@ -1601,13 +1601,13 @@ internal sealed class DisconnectedRemoteBackend : IEivizBackend
     public void SetBusGain(ulong busId, float gain, bool mute) { _ = (busId, gain, mute); }
     public void SetInputGain(ulong inputId, IReadOnlyList<ulong> units, float gain, bool mute) { _ = (inputId, units, gain, mute); }
     public IReadOnlyList<PublishedVideoOutput> PublishedOutputs() => [];
-    public void BindPreviewProgram(SwapchainHost preview, SwapchainHost program, ulong unitId)
+    public void BindPreviewProgram(VideoSurface preview, VideoSurface program, ulong unitId)
     {
         RemoteVideoPresenter.BindIdleSurfaces(preview, program);
         _ = unitId;
     }
-    public void BindMainMultiview(SwapchainHost host) => host.ReleaseNative();
-    public void BindMultiview(SwapchainHost host, MultiviewLayout layout)
+    public void BindMainMultiview(VideoSurface host) => host.ReleaseNative();
+    public void BindMultiview(VideoSurface host, MultiviewLayout layout)
     {
         host.ReleaseNative();
         _ = layout;

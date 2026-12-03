@@ -6,7 +6,6 @@ pub(crate) struct SceneGpu {
     pub(crate) texture: wgpu::Texture,
     pub(crate) view: wgpu::TextureView,
     pub(crate) packed: Option<wgpu::Texture>,
-    pub(crate) packed_view: Option<wgpu::TextureView>,
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) layers: Arc<[OverlayDesc]>,

@@ -2,18 +2,25 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <UseWPF>true</UseWPF>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <LangVersion>preview</LangVersion>
-    <AssemblyName>Eiviz.Remote</AssemblyName>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
     <RootNamespace>Eiviz.Host</RootNamespace>
+    <AssemblyName>Eiviz.Remote</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <DefineConstants>$(DefineConstants);EIVIZ_REMOTE</DefineConstants>
     <OutputPath>$(MSBuildThisFileDirectory)bin\remote\$(Configuration)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
     <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;bin\**</DefaultItemExcludes>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>preview</LangVersion>
     <Authors>Shugo Kawamura; Mikansei Laboratory</Authors>
     <Copyright>Copyright 2026 Shugo Kawamura / Mikansei Laboratory</Copyright>
     <PackageLicenseExpression>PolyForm-Shield-1.0.0</PackageLicenseExpression>
@@ -22,12 +29,23 @@
     <RepoRoot>$(MSBuildThisFileDirectory)..\..\</RepoRoot>
     <AppIcon>$(RepoRoot)docs\src\assets\branding\app-icon\windows\eiviz.ico</AppIcon>
     <ApplicationIcon>$(AppIcon)</ApplicationIcon>
-    <MixerLibrary>$(RepoRoot)target\release\eiviz_mixer.dll</MixerLibrary>
-    <RemoteLibrary>$(RepoRoot)target\release\eiviz_remote.dll</RemoteLibrary>
+    <MixerRustTarget Condition="'$(RuntimeIdentifier)' == 'win-arm64'">aarch64-pc-windows-msvc</MixerRustTarget>
+    <MixerRustArgs Condition="'$(MixerRustTarget)' != ''">--target $(MixerRustTarget)</MixerRustArgs>
+    <MixerLibrary Condition="'$(MixerRustTarget)' == ''">$(RepoRoot)target\release\eiviz_mixer.dll</MixerLibrary>
+    <MixerLibrary Condition="'$(MixerRustTarget)' != ''">$(RepoRoot)target\$(MixerRustTarget)\release\eiviz_mixer.dll</MixerLibrary>
+    <RemoteLibrary Condition="'$(MixerRustTarget)' == ''">$(RepoRoot)target\release\eiviz_remote.dll</RemoteLibrary>
+    <RemoteLibrary Condition="'$(MixerRustTarget)' != ''">$(RepoRoot)target\$(MixerRustTarget)\release\eiviz_remote.dll</RemoteLibrary>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.2.251219" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.2.251219" />
+  </ItemGroup>
+
   <Target Name="BuildMixer" BeforeTargets="Build">
-    <Exec Command="cargo build -p eiviz_mixer -p eiviz_remote --locked --release" WorkingDirectory="$(RepoRoot)" />
+    <Exec Command="cargo build -p eiviz_mixer -p eiviz_remote --locked --release $(MixerRustArgs)" WorkingDirectory="$(RepoRoot)" />
     <Copy SourceFiles="$(MixerLibrary)" DestinationFolder="$(OutDir)" />
     <Copy SourceFiles="$(RemoteLibrary)" DestinationFolder="$(OutDir)" />
     <Error Text="eiviz_remote.dll was not copied to the output directory." Condition="!Exists('$(OutDir)eiviz_remote.dll')" />
@@ -44,4 +62,5 @@
     <Content Include="..\..\NOTICE" Link="NOTICE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
 </Project>

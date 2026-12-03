@@ -1,17 +1,12 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
-using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Data;
-using System.Windows.Input;
-using System.Windows.Threading;
+using Windows.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Eiviz.Host.Dialogs;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
-using Eiviz.Host.Media;
 using Eiviz.Host.Preview;
 
 namespace Eiviz.Host;
@@ -59,7 +54,7 @@ public partial class MainWindow
     {
         var strip = new MeterStrip(
             MeterKind.Input, input.Id, input.ListLabel, input.Gain, input.Mute,
-            showFader: false, showOpen: true, showRoutes: input.Kind != InputKind.Mix);
+            showFader: true, showOpen: true, showRoutes: input.Kind != InputKind.Mix);
         if (input.Kind != InputKind.Mix)
         {
             strip.SetRoutes(_session.Units, input.AudioUnits, FollowUnits(input));
@@ -87,7 +82,8 @@ public partial class MainWindow
             existing.Activate();
             return;
         }
-        var window = new AudioInputWindow(input, _session.Units) { Owner = this };
+        // WINUI: Window.Owner is gone; the owner is a constructor argument and Show() is Activate().
+        var window = new AudioInputWindow(input, _session.Units, this);
         window.Changed += ApplyInputAudio;
         window.FollowCleared += ClearInputFollow;
         window.ListenRequested += ToggleListen;
@@ -96,7 +92,7 @@ public partial class MainWindow
         window.SetListening(IsListeningInput(input.Id));
         window.Closed += (_, _) => _audioInputs.Remove(input.Id);
         _audioInputs[input.Id] = window;
-        window.Show();
+        window.Activate();
     }
 
     private void CloseAudioInput(ulong inputId)
@@ -313,8 +309,7 @@ public partial class MainWindow
         MixerStats stats = default;
         unsafe
         {
-            if (MixerNative.CopyStats(&stats) == 0)
-                FlipBudget.ObserveLost(stats.SurfaceLost);
+            MixerNative.CopyStats(&stats);
         }
         ResourceText.Text = _resources.Line();
         RefreshReplayStatus();
@@ -344,9 +339,9 @@ public partial class MainWindow
         {
             HostLog.WriteException(ex);
         }
-        MessageBox.Show(this, Loc.T("error.mixerFatal"), Loc.T("app.title"));
+        HostMessage.Show(this, Loc.T("error.mixerFatal"), Loc.T("app.title"));
         using (OnAirLock.AllowClose())
-            Application.Current.Shutdown();
+            Application.Current.Exit();
         return true;
     }
 
@@ -365,7 +360,9 @@ public partial class MainWindow
 
     internal static void ApplyTBarFromMixer(ulong unitId, Slider tbar, ref bool latching, ref bool locked)
     {
-        if (tbar.IsMouseCaptureWithin || locked || latching)
+        // WINUI: UIElement has no IsMouseCaptureWithin; the element's live pointer captures
+        // are the equivalent check.
+        if (tbar.PointerCaptures is { Count: > 0 } || locked || latching)
             return;
         if (Application.Current is App app && app.Backend.TryGetMix(unitId, out var mix))
         {
@@ -421,15 +418,17 @@ public partial class MainWindow
         if (issues.Length > 0)
             text += "  " + issues;
         ReplayText.Text = text;
+        // WINUI: WPF's FindResource becomes ThemeLookup (a ThemeResource lookup from code);
+        // the media colour presets are spelled out because WinUI has no Brushes class.
         ReplayText.Foreground = stats.Severity switch
         {
-            2 => System.Windows.Media.Brushes.OrangeRed,
-            1 => System.Windows.Media.Brushes.Goldenrod,
-            _ => (System.Windows.Media.Brush)FindResource("HudForeground")
+            2 => new SolidColorBrush(Color.FromArgb(255, 0xFF, 0x45, 0x00)), // OrangeRed
+            1 => new SolidColorBrush(Color.FromArgb(255, 0xDA, 0xA5, 0x20)), // Goldenrod
+            _ => ThemeLookup.Brush("HudForeground")
         };
     }
 
-    private void ResourceHud_MouseUp(object sender, MouseButtonEventArgs e) => OpenResources();
+    private void ResourceHud_MouseUp(object sender, PointerRoutedEventArgs e) => OpenResources();
 
     private void OpenResources()
     {
@@ -438,9 +437,10 @@ public partial class MainWindow
             _resourcesWindow.Activate();
             return;
         }
-        _resourcesWindow = new ResourceMonitorWindow { Owner = this };
+        // WINUI: Window.Owner is gone; the owner is a constructor argument and Show() is Activate().
+        _resourcesWindow = new ResourceMonitorWindow(this);
         _resourcesWindow.Closed += (_, _) => _resourcesWindow = null;
-        _resourcesWindow.Show();
+        _resourcesWindow.Activate();
     }
 
     private void OpenLogs()
@@ -450,8 +450,9 @@ public partial class MainWindow
             _logWindow.Activate();
             return;
         }
-        _logWindow = new LogWindow { Owner = this };
+        // WINUI: Window.Owner is gone; the owner is a constructor argument and Show() is Activate().
+        _logWindow = new LogWindow(this);
         _logWindow.Closed += (_, _) => _logWindow = null;
-        _logWindow.Show();
+        _logWindow.Activate();
     }
 }

@@ -1,6 +1,7 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.Foundation;
 
 namespace Eiviz.Host;
 
@@ -11,39 +12,42 @@ internal static class NumericDrag
         Point? start = null;
         var origin = 0f;
         var dragged = false;
-        handle.Cursor = Cursors.SizeNS;
-        handle.PreviewMouseLeftButtonDown += (_, e) =>
+        // WINUI: UIElement.ProtectedCursor is protected, so the handle keeps its default cursor.
+        handle.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
             if (!float.TryParse(box.Text, out origin))
                 return;
-            start = e.GetPosition(handle);
+            start = e.GetCurrentPoint(handle).Position;
             dragged = false;
-            handle.CaptureMouse();
+            handle.CapturePointer(e.Pointer);
             e.Handled = true;
-        };
-        handle.PreviewMouseMove += (_, e) =>
+        }), true);
+        handle.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
-            if (start is not { } originPoint || e.LeftButton != MouseButtonState.Pressed)
+            if (start is not { } originPoint)
                 return;
-            var dy = (float)(originPoint.Y - e.GetPosition(handle).Y);
+            var point = e.GetCurrentPoint(handle);
+            if (!point.Properties.IsLeftButtonPressed)
+                return;
+            var dy = (float)(originPoint.Y - point.Position.Y);
             if (Math.Abs(dy) >= 3)
                 dragged = true;
             if (!dragged)
                 return;
             box.Text = (origin + dy / pixelsPerUnit).ToString(format);
             apply();
-        };
-        handle.PreviewMouseLeftButtonUp += (_, _) =>
+        }), true);
+        handle.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
         {
             if (start is null)
                 return;
             start = null;
-            handle.ReleaseMouseCapture();
+            handle.ReleasePointerCapture(e.Pointer);
             if (!dragged && toggle is not null)
                 toggle();
             else
                 (commit ?? apply)();
-        };
+        }), true);
     }
 
     /// <summary>
@@ -61,30 +65,35 @@ internal static class NumericDrag
         Point? start = null;
         var origin = 0.0;
         var dragging = false;
-        box.PreviewMouseLeftButtonDown += (_, _) =>
+        // WINUI: the TextBox handles the press itself, so the tunnel-in equivalent is a
+        // handledEventsToo handler on the same element.
+        box.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
             if (read(box.Text) is not { } value)
                 return;
             origin = value;
-            start = System.Windows.Input.Mouse.GetPosition(box);
+            start = e.GetCurrentPoint(box).Position;
             dragging = false;
-        };
-        box.PreviewMouseMove += (_, e) =>
+        }), true);
+        box.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
-            if (start is not { } originPoint || e.LeftButton != MouseButtonState.Pressed)
+            if (start is not { } originPoint)
                 return;
-            var delta = e.GetPosition(box) - originPoint;
-            if (!dragging && Math.Abs(delta.Y) < 3)
+            var point = e.GetCurrentPoint(box);
+            if (!point.Properties.IsLeftButtonPressed)
+                return;
+            var delta = point.Position.Y - originPoint.Y;
+            if (!dragging && Math.Abs(delta) < 3)
                 return;
             if (!dragging)
             {
                 dragging = true;
-                box.CaptureMouse();
+                box.CapturePointer(e.Pointer);
             }
-            apply(origin + -delta.Y / pixelsPerFrame);
+            apply(origin + -delta / pixelsPerFrame);
             e.Handled = true;
-        };
-        box.PreviewMouseLeftButtonUp += (_, _) =>
+        }), true);
+        box.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
         {
             if (!dragging)
             {
@@ -93,39 +102,42 @@ internal static class NumericDrag
             }
             dragging = false;
             start = null;
-            box.ReleaseMouseCapture();
+            box.ReleasePointerCapture(e.Pointer);
             commit();
-        };
+        }), true);
     }
     public static void AttachBox(TextBox box, float pixelsPerUnit, Action apply, Action? commit = null, string format = "0.#")
     {
         Point? start = null;
         var origin = 0f;
         var dragging = false;
-        box.PreviewMouseLeftButtonDown += (_, e) =>
+        box.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
             if (!float.TryParse(box.Text, out origin))
                 return;
-            start = e.GetPosition(box);
+            start = e.GetCurrentPoint(box).Position;
             dragging = false;
-        };
-        box.PreviewMouseMove += (_, e) =>
+        }), true);
+        box.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
-            if (start is not { } originPoint || e.LeftButton != MouseButtonState.Pressed)
+            if (start is not { } originPoint)
                 return;
-            var delta = e.GetPosition(box) - originPoint;
-            if (!dragging && Math.Abs(delta.Y) < 3)
+            var point = e.GetCurrentPoint(box);
+            if (!point.Properties.IsLeftButtonPressed)
+                return;
+            var delta = point.Position.Y - originPoint.Y;
+            if (!dragging && Math.Abs(delta) < 3)
                 return;
             if (!dragging)
             {
                 dragging = true;
-                box.CaptureMouse();
+                box.CapturePointer(e.Pointer);
             }
-            box.Text = (origin + (float)(-delta.Y) / pixelsPerUnit).ToString(format);
+            box.Text = (origin + (float)(-delta) / pixelsPerUnit).ToString(format);
             apply();
             e.Handled = true;
-        };
-        box.PreviewMouseLeftButtonUp += (_, _) =>
+        }), true);
+        box.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
         {
             if (!dragging)
             {
@@ -134,8 +146,8 @@ internal static class NumericDrag
             }
             dragging = false;
             start = null;
-            box.ReleaseMouseCapture();
+            box.ReleasePointerCapture(e.Pointer);
             (commit ?? apply)();
-        };
+        }), true);
     }
 }

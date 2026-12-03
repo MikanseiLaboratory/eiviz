@@ -14,6 +14,7 @@ use crate::upload::AudioPacket;
 /// half a second was not enough to keep the audio gaps out.
 const AUDIO_CAP: usize = 96;
 
+#[cfg(test)]
 #[derive(Debug, Default)]
 pub struct OutputStats {
     pub video_sent: u64,
@@ -56,6 +57,7 @@ impl OutputPace {
         self.audio_drop.store(drop, Ordering::Relaxed);
     }
 
+    #[cfg(test)]
     pub fn stats(&self) -> OutputStats {
         OutputStats {
             video_sent: self.video_sent.load(Ordering::Relaxed),
@@ -172,6 +174,7 @@ impl OutputTx {
         }
     }
 
+    #[cfg(test)]
     pub fn stub() -> Self {
         let (ctrl, _) = std::sync::mpsc::channel();
         Self::new(

@@ -7,8 +7,7 @@ internal static class HostLog
 {
     internal static event Action<string>? LineWritten;
 
-    internal static string DirectoryPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "eiviz");
+    internal static string DirectoryPath => HostPaths.LocalData;
 
     internal static string HostFilePath => Path.Combine(DirectoryPath, "eiviz-host.log");
 

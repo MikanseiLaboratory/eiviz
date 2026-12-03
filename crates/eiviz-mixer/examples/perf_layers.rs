@@ -59,6 +59,6 @@ fn main() {
         assert_eq!(mixer_unit_set_state(1, &state), OK);
     }
     thread::sleep(Duration::from_secs(20));
-    unsafe { mixer_destroy() };
+    mixer_destroy();
     println!("layers={count} done");
 }

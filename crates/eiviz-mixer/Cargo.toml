@@ -47,6 +47,9 @@ naga = { version = "30.0.1", default-features = false, features = ["wgsl-in"] }
 [target.'cfg(windows)'.dependencies]
 ash = "0.38"
 avconduit = { git = "https://github.com/MikanseiLaboratory/avconduit", rev = "8f69732f818afe01d12bbe3879054b8720be3296" }
+# cpal's `asio` feature builds Steinberg's ASIO SDK, which is x86/x64 only. A Windows
+# ARM64 build (issue #80) has to gate this feature to x86_64 and compile `audio/asio.rs`
+# out; WASAPI remains available without the feature.
 cpal = { version = "0.18.2", features = ["asio"] }
 rsac = { git = "https://github.com/Codeseys-Labs/rust-crossplat-audio-capture", rev = "eac70568d0cde68c64572a57f4f184889273c872", default-features = false, features = ["feat_windows"] }
 gpu-video = { git = "https://github.com/software-mansion/smelter", rev = "7c904324916adfbb90034b7fadc119390eb43fcb" }

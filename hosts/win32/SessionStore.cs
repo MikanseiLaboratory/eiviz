@@ -1,8 +1,8 @@
+using Microsoft.UI.Xaml;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Windows;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 
@@ -43,6 +43,12 @@ internal static class SessionStore
         MixerApply.CaptureSceneBuses(session);
         session.Settings.LastSessionPath = null;
         var dto = Document.From(session);
+        // The WinRT save picker creates the chosen file when the operator confirms. The core
+        // opens an existing file to copy its history and refuses anything that is not an EIVZ
+        // container ("this file is not a valid session"), so the empty placeholder has to go
+        // first. The picker has already asked about overwriting that path.
+        if (File.Exists(path) && !IsSessionFile(path))
+            File.Delete(path);
         MixerNative.SessionSaveText(path, JsonSerializer.Serialize(dto, Json));
     }
 
@@ -200,6 +206,20 @@ internal static class SessionStore
         }
         catch (JsonException)
         {
+        }
+    }
+
+    private static bool IsSessionFile(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            Span<byte> magic = stackalloc byte[4];
+            return stream.Read(magic) == 4 && magic.SequenceEqual("EIVZ"u8);
+        }
+        catch (IOException)
+        {
+            return false;
         }
     }
 
@@ -791,7 +811,7 @@ internal static class SessionStore
                 FpsDen = FpsDen == 0 ? 1_001 : FpsDen,
                 Audio = Audio.Clone(),
                 AudioLink = AudioLink,
-                AlwaysOnTop = AlwaysOnTop ?? true,
+                AlwaysOnTop = AlwaysOnTop ?? false,
                 PreviewSceneId = PreviewSceneId,
                 ProgramSceneId = ProgramSceneId,
                 SwitcherSceneFilter = SwitcherSceneFilter
@@ -859,7 +879,7 @@ internal static class SessionStore
                 LabelAnchor = LabelAnchor ?? session.Settings.MultiviewLabelAnchor,
                 LabelSize = LabelSize ?? session.Settings.MultiviewLabelSize,
                 LabelUnit = LabelUnit ?? session.Settings.MultiviewLabelUnit,
-                AlwaysOnTop = AlwaysOnTop ?? true
+                AlwaysOnTop = AlwaysOnTop ?? false
             };
             foreach (var tile in Tiles)
                 layout.Tiles.Add(tile);
@@ -903,5 +923,4 @@ internal sealed class InputKindJsonConverter : JsonConverter<InputKind>
             _ => value.ToString()
         });
 }
-
 

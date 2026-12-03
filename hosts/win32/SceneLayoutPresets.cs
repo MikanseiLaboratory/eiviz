@@ -1,7 +1,11 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Shapes;
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.Foundation;
+using Color = Windows.UI.Color;
 
 namespace Eiviz.Host;
 
@@ -31,9 +35,11 @@ internal static class SceneLayoutPresets
         {
             Width = width,
             Height = height,
-            Background = Brushes.Black,
-            ClipToBounds = true
+            Background = new SolidColorBrush(Colors.Black)
         };
+        // WINUI: WinUI has no ClipToBounds, so the canvas clips its children with a
+        // rectangle of its own size instead.
+        canvas.Clip = new RectangleGeometry { Rect = new Rect(0, 0, width, height) };
         for (var i = 0; i < boxes.Count; i++)
         {
             var (x, y, w, h) = boxes[i];
@@ -46,14 +52,14 @@ internal static class SceneLayoutPresets
             };
             cell.Children.Add(new Rectangle
             {
-                Fill = new SolidColorBrush(Color.FromRgb(0x4A, 0x4A, 0x4A)),
-                Stroke = Brushes.Black,
+                Fill = new SolidColorBrush(Color.FromArgb(255, 0x4A, 0x4A, 0x4A)),
+                Stroke = new SolidColorBrush(Colors.Black),
                 StrokeThickness = 1
             });
             cell.Children.Add(new TextBlock
             {
                 Text = (i + 1).ToString(),
-                Foreground = Brushes.White,
+                Foreground = new SolidColorBrush(Colors.White),
                 FontWeight = FontWeights.Bold,
                 FontSize = Math.Clamp(Math.Min(cellW, cellH) * 0.42, 7, 18),
                 HorizontalAlignment = HorizontalAlignment.Center,

@@ -1,18 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
 <Window x:Class="Eiviz.Host.Dialogs.SwitcherWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:preview="clr-namespace:Eiviz.Host.Preview"
-        xmlns:i18n="clr-namespace:Eiviz.Host.I18n"
-        Title="Switcher" Height="720" Width="1280"
-        Background="#1A1A1A" Foreground="#EEEEEE">
-    <DockPanel>
-        <Border DockPanel.Dock="Top" Background="#252525" Padding="8,6">
-            <DockPanel>
-                <CheckBox x:Name="OnTopBox" DockPanel.Dock="Right"
-                          Content="{Binding [settings.alwaysOnTop], Source={x:Static i18n:Loc.Source}}"
-                          VerticalAlignment="Center" Foreground="#EEEEEE" Click="OnTop_Click"/>
-                <TextBlock x:Name="TitleText" Text="Switcher" FontWeight="Bold" VerticalAlignment="Center"/>
-            </DockPanel>
+        xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+        xmlns:hc="using:Eiviz.Host.Controls"
+        xmlns:host="using:Eiviz.Host"
+        xmlns:preview="using:Eiviz.Host.Preview"
+        Title="Switcher">
+    <controls:DockPanel Background="{ThemeResource WindowBackground}">
+        <Border controls:DockPanel.Dock="Top" Background="{ThemeResource ChromeBackground}" Padding="8,6">
+            <controls:DockPanel>
+                <CheckBox x:Name="OnTopBox" controls:DockPanel.Dock="Right"
+                          Content="{host:LocExtension Key=settings.alwaysOnTop}"
+                          VerticalAlignment="Center" Click="OnTop_Click"/>
+                <TextBlock x:Name="TitleText" Text="Switcher" FontWeight="Bold"
+                           Foreground="{ThemeResource TextForeground}" VerticalAlignment="Center"/>
+            </controls:DockPanel>
         </Border>
         <Grid Margin="8">
             <Grid.RowDefinitions>
@@ -30,91 +33,95 @@
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Margin="0,0,8,0">
                     <Border x:Name="PreviewFrame" BorderBrush="#00FF00" BorderThickness="2" Background="#000">
-                        <DockPanel>
-                            <Border x:Name="PreviewHeader" DockPanel.Dock="Top" Background="#00FF00" Padding="8,4">
+                        <controls:DockPanel>
+                            <Border x:Name="PreviewHeader" controls:DockPanel.Dock="Top" Background="#00FF00" Padding="8,4">
                                 <TextBlock x:Name="PreviewHeaderText" Text="PREVIEW" FontWeight="Bold" Foreground="#111"/>
                             </Border>
-                            <preview:SwapchainHost x:Name="PreviewHost" OutputKind="1" UnitId="1"/>
-                        </DockPanel>
+                            <preview:VideoSurface x:Name="PreviewHost" />
+                        </controls:DockPanel>
                     </Border>
                 </preview:AspectBox>
-                <GridSplitter Grid.Column="0" Width="6" HorizontalAlignment="Right" VerticalAlignment="Stretch"
-                              ResizeDirection="Columns" ResizeBehavior="CurrentAndNext"
-                              Background="#555"/>
+                <controls:GridSplitter Grid.Column="0" Width="6" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                                       ResizeDirection="Columns" ResizeBehavior="CurrentAndNext"
+                                       Background="{ThemeResource ButtonBorder}"/>
                 <Grid Grid.Column="1" Margin="16,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*" MinHeight="80"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Transitions" FontWeight="Bold" Margin="0,0,0,4"/>
+                    <TextBlock Text="Transitions" FontWeight="Bold" Margin="0,0,0,4"
+                               Foreground="{ThemeResource TextForeground}"/>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="TransitionPanel"/>
                     </ScrollViewer>
-                    <Slider x:Name="TBar" Grid.Row="2" Orientation="Horizontal" Minimum="0" Maximum="1"
+                    <Slider x:Name="TBar" Grid.Row="2" Orientation="Horizontal" Minimum="0" Maximum="1" StepFrequency="0.001"
                             HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
                             Margin="8,12,8,16" Height="18"
-                            IsMoveToPointEnabled="True"
                             ValueChanged="TBar_ValueChanged"
-                            PreviewMouseLeftButtonUp="TBar_MouseUp"
-                            LostMouseCapture="TBar_LostMouseCapture"/>
+                            PointerReleased="TBar_MouseUp"
+                            PointerCaptureLost="TBar_LostMouseCapture"/>
                 </Grid>
-                <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Right" VerticalAlignment="Stretch"
-                              ResizeDirection="Columns" ResizeBehavior="CurrentAndNext"
-                              Background="#555"/>
+                <controls:GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                                       ResizeDirection="Columns" ResizeBehavior="CurrentAndNext"
+                                       Background="{ThemeResource ButtonBorder}"/>
                 <preview:AspectBox x:Name="ProgramAspect" Grid.Column="2" HeaderHeight="28"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Margin="8,0,0,0">
                     <Border x:Name="ProgramFrame" BorderBrush="#FF0000" BorderThickness="2" Background="#000">
-                        <DockPanel>
-                            <Border x:Name="ProgramHeader" DockPanel.Dock="Top" Background="#FF0000" Padding="8,4">
-                                <TextBlock x:Name="ProgramHeaderText" Text="PROGRAM" FontWeight="Bold"/>
+                        <controls:DockPanel>
+                            <Border x:Name="ProgramHeader" controls:DockPanel.Dock="Top" Background="#FF0000" Padding="8,4">
+                                <TextBlock x:Name="ProgramHeaderText" Text="PROGRAM" FontWeight="Bold"
+                                           Foreground="{ThemeResource TextForeground}"/>
                             </Border>
-                            <preview:SwapchainHost x:Name="ProgramHost" OutputKind="0" UnitId="1"/>
-                        </DockPanel>
+                            <preview:VideoSurface x:Name="ProgramHost" />
+                        </controls:DockPanel>
                     </Border>
                 </preview:AspectBox>
             </Grid>
-            <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                          ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
-                          Background="#555"/>
+            <controls:GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                   ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                                   Background="{ThemeResource ButtonBorder}"/>
             <Grid Grid.Row="2">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" MinHeight="80"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="120" MinHeight="60"/>
                 </Grid.RowDefinitions>
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                        <Button DockPanel.Dock="Right" Content="{Binding [switcher.manageScenes], Source={x:Static i18n:Loc.Source}}"
-                                Height="22" Padding="8,0" Click="ManageScenes_Click"/>
-                        <Button DockPanel.Dock="Right" Content="Animation" Height="22" Padding="8,0" Margin="0,0,6,0" Click="Animation_Click"/>
-                        <TextBlock Text="{Binding [chrome.scenes], Source={x:Static i18n:Loc.Source}}" FontWeight="Bold" VerticalAlignment="Center"/>
-                    </DockPanel>
-                    <ScrollViewer DockPanel.Dock="Top" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                <controls:DockPanel>
+                    <controls:DockPanel controls:DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <!-- WINUI: MinHeight=0 keeps the WPF heights, which WinUI's default button minimum would raise. -->
+                        <Button controls:DockPanel.Dock="Right" Content="{host:LocExtension Key=switcher.manageScenes}"
+                                Height="22" MinHeight="0" Padding="8,0" Click="ManageScenes_Click"/>
+                        <Button controls:DockPanel.Dock="Right" Content="Animation" Height="22" MinHeight="0" Padding="8,0" Margin="0,0,6,0" Click="Animation_Click"/>
+                        <TextBlock Text="{host:LocExtension Key=chrome.scenes}" FontWeight="Bold"
+                                   Foreground="{ThemeResource TextForeground}" VerticalAlignment="Center"/>
+                    </controls:DockPanel>
+                    <ScrollViewer controls:DockPanel.Dock="Top" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                                   Margin="0,0,0,4">
                         <StackPanel x:Name="SceneTabBar" Orientation="Horizontal"/>
                     </ScrollViewer>
                     <ScrollViewer x:Name="SceneScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <WrapPanel x:Name="SceneStrip"/>
+                        <hc:WrapPanel x:Name="SceneStrip"/>
                     </ScrollViewer>
-                </DockPanel>
-                <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                              ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
-                              Background="#555"/>
-                <Border Grid.Row="2" Background="#161616" Padding="8,6">
-                    <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                            <Button DockPanel.Dock="Right" Content="{Binding [chrome.overlay], Source={x:Static i18n:Loc.Source}}"
-                                    Width="88" Height="28" Click="OpenOverlay_Click"/>
-                            <TextBlock Text="{Binding [chrome.overlay], Source={x:Static i18n:Loc.Source}}" FontWeight="Bold" VerticalAlignment="Center"/>
-                        </DockPanel>
+                </controls:DockPanel>
+                <controls:GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                       ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                                       Background="{ThemeResource ButtonBorder}"/>
+                <Border Grid.Row="2" Background="{ThemeResource PanelBackground}" Padding="8,6">
+                    <controls:DockPanel>
+                        <controls:DockPanel controls:DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <Button controls:DockPanel.Dock="Right" Content="{host:LocExtension Key=chrome.overlay}"
+                                    Width="88" Height="28" MinHeight="0" Click="OpenOverlay_Click"/>
+                            <TextBlock Text="{host:LocExtension Key=chrome.overlay}" FontWeight="Bold"
+                                       Foreground="{ThemeResource TextForeground}" VerticalAlignment="Center"/>
+                        </controls:DockPanel>
                         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                             <StackPanel x:Name="OverlayTogglePanel" Orientation="Horizontal"/>
                         </ScrollViewer>
-                    </DockPanel>
+                    </controls:DockPanel>
                 </Border>
             </Grid>
         </Grid>
-    </DockPanel>
+    </controls:DockPanel>
 </Window>
