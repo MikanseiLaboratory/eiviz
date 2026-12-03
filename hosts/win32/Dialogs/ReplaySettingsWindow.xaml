@@ -108,7 +108,7 @@
                         <ColumnDefinition Width="90"/>
                         <ColumnDefinition Width="80"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}"
+                                <TextBox MinHeight="0" Padding="8,0" Grid.Column="0" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}"
                                          Height="24" Margin="2,1" VerticalContentAlignment="Center"
                                          ToolTipService.ToolTip="{host:LocExtension Key=replay.pickStorageHint}"/>
                                 <TextBlock Grid.Column="1" Text="{Binding Free}" Margin="4,0" VerticalAlignment="Center"/>
@@ -153,17 +153,17 @@
                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
                         <TextBlock Style="{StaticResource FieldLabel}"
                                    Text="{host:LocExtension Key=settings.replayQueue}"/>
-                        <TextBox x:Name="QueueBox" Height="28" Text="6"/>
+                        <TextBox MinHeight="0" Padding="8,0" x:Name="QueueBox" Height="28" Text="6"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="8,0,8,0">
                         <TextBlock Style="{StaticResource FieldLabel}"
                                    Text="{host:LocExtension Key=settings.replayBuffer}"/>
-                        <TextBox x:Name="BufferBox" Height="28" Text="512"/>
+                        <TextBox MinHeight="0" Padding="8,0" x:Name="BufferBox" Height="28" Text="512"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Margin="8,0,0,0">
                         <TextBlock Style="{StaticResource FieldLabel}"
                                    Text="{host:LocExtension Key=replay.reserve}"/>
-                        <TextBox x:Name="ReserveBox" Height="28" Text="2048"/>
+                        <TextBox MinHeight="0" Padding="8,0" x:Name="ReserveBox" Height="28" Text="2048"/>
                     </StackPanel>
                 </Grid>
 
@@ -198,7 +198,7 @@
                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
                         <TextBlock Style="{StaticResource FieldLabel}"
                                    Text="{host:LocExtension Key=replay.segmentFrames}"/>
-                        <TextBox x:Name="SegmentFramesBox" Height="28" Text="120"
+                        <TextBox MinHeight="0" Padding="8,0" x:Name="SegmentFramesBox" Height="28" Text="120"
                                  ToolTipService.ToolTip="{host:LocExtension Key=replay.segmentFramesRange}"/>
                     </StackPanel>
                     <!-- The deck is a second window onto the same surfaces as the main
@@ -255,7 +255,7 @@
                                     <ColumnDefinition Width="160"/>
                                     <ColumnDefinition Width="80"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                <TextBox MinHeight="0" Padding="8,0" Grid.Column="0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                                          Height="24" Margin="2,1" VerticalContentAlignment="Center"/>
                                 <ComboBox Grid.Column="1" ItemsSource="{Binding KindOptions}" DisplayMemberPath="Label"
                                           SelectedItem="{Binding KindOption, Mode=TwoWay}"
@@ -299,9 +299,9 @@
                            Text="{host:LocExtension Key=replay.autoAddHelp}"/>
                 <TextBlock Margin="0,20,0,0" Text="{host:LocExtension Key=replay.warnings}"/>
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                    <TextBox x:Name="WarnBox" Width="70" Height="26" Margin="0,0,8,0"/>
-                    <TextBox x:Name="AlertBox" Width="70" Height="26" Margin="0,0,8,0"/>
-                    <TextBox x:Name="CriticalBox" Width="70" Height="26"/>
+                    <TextBox MinHeight="0" Padding="8,0" x:Name="WarnBox" Width="70" Height="26" Margin="0,0,8,0"/>
+                    <TextBox MinHeight="0" Padding="8,0" x:Name="AlertBox" Width="70" Height="26" Margin="0,0,8,0"/>
+                    <TextBox MinHeight="0" Padding="8,0" x:Name="CriticalBox" Width="70" Height="26"/>
                 </StackPanel>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"
                            Text="{host:LocExtension Key=replay.warningsHelp}"/>

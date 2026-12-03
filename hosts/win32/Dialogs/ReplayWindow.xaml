@@ -280,17 +280,17 @@
                                     <ColumnDefinition Width="200"/>
                                     <ColumnDefinition Width="86"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0" Name="EventInBox" Text="{Binding InText, Mode=OneWay}" Tag="{Binding}" FontFamily="Consolas"
+                                <TextBox MinHeight="0" Padding="8,0" Grid.Column="0" Name="EventInBox" Text="{Binding InText, Mode=OneWay}" Tag="{Binding}" FontFamily="Consolas"
                                          Height="24" Margin="2,1" VerticalContentAlignment="Center"
                                          Loaded="RangeCell_Loaded" LostFocus="RangeCell_LostFocus" KeyDown="RangeCell_KeyDown"
                                          ToolTipService.ToolTip="{host:LocExtension Key=replay.rangeHelp}"/>
-                                <TextBox Grid.Column="1" Name="EventOutBox" Text="{Binding OutText, Mode=OneWay}" Tag="{Binding}" FontFamily="Consolas"
+                                <TextBox MinHeight="0" Padding="8,0" Grid.Column="1" Name="EventOutBox" Text="{Binding OutText, Mode=OneWay}" Tag="{Binding}" FontFamily="Consolas"
                                          Height="24" Margin="2,1" VerticalContentAlignment="Center"
                                          Loaded="RangeCell_Loaded" LostFocus="RangeCell_LostFocus" KeyDown="RangeCell_KeyDown"
                                          ToolTipService.ToolTip="{host:LocExtension Key=replay.rangeHelp}"/>
                                 <TextBlock Grid.Column="2" Text="{Binding DurationText}" FontFamily="Consolas"
                                            VerticalAlignment="Center" Margin="4,0"/>
-                                <TextBox Grid.Column="3" Name="EventNameBox" Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                <TextBox MinHeight="0" Padding="8,0" Grid.Column="3" Name="EventNameBox" Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                          Tag="{Binding}" Height="24" Margin="2,1" VerticalContentAlignment="Center"
                                          LostFocus="EventNameBox_LostFocus"/>
                                 <StackPanel Grid.Column="4" Orientation="Horizontal">
@@ -321,7 +321,7 @@
                         <ComboBox x:Name="PlaylistBox" Width="160" Height="28" VerticalContentAlignment="Center"
                                   DisplayMemberPath="Name" SelectionChanged="Playlist_Changed"
                                   ToolTipService.ToolTip="{host:LocExtension Key=replay.playlistPickHelp}"/>
-                        <TextBox x:Name="PlaylistNameBox" Width="120" Height="28" Margin="4,0,0,0"
+                        <TextBox MinHeight="0" Padding="8,0" x:Name="PlaylistNameBox" Width="120" Height="28" Margin="4,0,0,0"
                                  VerticalContentAlignment="Center" LostFocus="PlaylistName_Changed"
                                  ToolTipService.ToolTip="{host:LocExtension Key=replay.playlistNameHelp}"/>
                         <Button x:Name="PlaylistAddButton" Height="28" MinWidth="40" Margin="4,0,0,0" Padding="8,0"
@@ -415,11 +415,11 @@
                                 <TextBlock Grid.Column="0" Text="{Binding Marker}" FontFamily="Segoe MDL2 Assets"
                                            FontSize="10" Foreground="{ThemeResource StatusForeground}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <TextBox Grid.Column="1" Name="ClipInBox" Text="{Binding InText, Mode=OneWay}" Tag="{Binding}" FontFamily="Consolas"
+                                <TextBox MinHeight="0" Padding="8,0" Grid.Column="1" Name="ClipInBox" Text="{Binding InText, Mode=OneWay}" Tag="{Binding}" FontFamily="Consolas"
                                          Height="24" Margin="2,1" VerticalContentAlignment="Center"
                                          Loaded="RangeCell_Loaded" LostFocus="RangeCell_LostFocus" KeyDown="RangeCell_KeyDown"
                                          ToolTipService.ToolTip="{host:LocExtension Key=replay.rangeHelp}"/>
-                                <TextBox Grid.Column="2" Name="ClipOutBox" Text="{Binding OutText, Mode=OneWay}" Tag="{Binding}" FontFamily="Consolas"
+                                <TextBox MinHeight="0" Padding="8,0" Grid.Column="2" Name="ClipOutBox" Text="{Binding OutText, Mode=OneWay}" Tag="{Binding}" FontFamily="Consolas"
                                          Height="24" Margin="2,1" VerticalContentAlignment="Center"
                                          Loaded="RangeCell_Loaded" LostFocus="RangeCell_LostFocus" KeyDown="RangeCell_KeyDown"
                                          ToolTipService.ToolTip="{host:LocExtension Key=replay.rangeHelp}"/>
@@ -443,7 +443,7 @@
                                     <ComboBox Width="86" Height="24" Margin="4,1,1,1" DisplayMemberPath="Label"
                                               ItemsSource="{Binding TimingOptions}" SelectedItem="{Binding TimingOption, Mode=TwoWay}"
                                               ToolTipService.ToolTip="{host:LocExtension Key=replay.timingHelp}"/>
-                                    <TextBox Width="42" Height="24" Margin="4,1,1,1" VerticalContentAlignment="Center"
+                                    <TextBox MinHeight="0" Padding="8,0" Width="42" Height="24" Margin="4,1,1,1" VerticalContentAlignment="Center"
                                              AutomationProperties.AutomationId="ClipTransitionFrames"
                                              Visibility="{Binding LengthVisibility}"
                                              Text="{Binding TransitionFrames, UpdateSourceTrigger=LostFocus}"
@@ -492,7 +492,7 @@
                         <ComboBoxItem Content="{host:LocExtension Key=replay.timingOverwrap}" Tag="Overwrap" IsSelected="True"/>
                         <ComboBoxItem Content="{host:LocExtension Key=replay.timingAdditive}" Tag="Additive"/>
                     </ComboBox>
-                    <TextBox x:Name="DefaultFramesBox" Width="48" Height="26" Margin="0,0,4,0" Text="0"
+                    <TextBox MinHeight="0" Padding="8,0" x:Name="DefaultFramesBox" Width="48" Height="26" Margin="0,0,4,0" Text="0"
                              VerticalContentAlignment="Center" LostFocus="DefaultTransition_Changed"/>
                     <TextBlock Text="{host:LocExtension Key=replay.transitionFrames}"
                                VerticalAlignment="Center" Foreground="{ThemeResource DimForeground}" FontSize="11"/>

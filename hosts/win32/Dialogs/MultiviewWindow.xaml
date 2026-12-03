@@ -30,7 +30,7 @@
                         <ComboBoxItem Content="{host:LocExtension Key=mv.top}" Tag="Top"/>
                     </ComboBox>
                     <TextBlock Text="{host:LocExtension Key=settings.mvLabelSize}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBox x:Name="SizeBox" Width="48" Height="24" Margin="0,0,4,0" VerticalAlignment="Center"
+                    <TextBox MinHeight="0" Padding="8,0" x:Name="SizeBox" Width="48" Height="24" Margin="0,0,4,0" VerticalAlignment="Center"
                              LostFocus="SizeBox_LostFocus"/>
                     <ComboBox x:Name="UnitBox" Width="56" Margin="0,0,8,0" VerticalAlignment="Center"
                               SelectionChanged="UnitBox_SelectionChanged">
