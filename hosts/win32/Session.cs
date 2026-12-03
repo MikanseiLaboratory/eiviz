@@ -16,6 +16,7 @@ public enum InputKind
     OMT,
     NDI,
     UVC,
+    Desktop,
     Mix,
     Audio,
     DeckLink,
@@ -366,6 +367,8 @@ public sealed class InputEntry
     public uint CaptureHeight { get; set; }
     public uint CaptureFpsNum { get; set; }
     public uint CaptureFpsDen { get; set; }
+    /// Draw the OS cursor in a desktop capture.
+    public bool DesktopCursor { get; set; } = true;
     public List<string> Tags { get; set; } = [];
     public MixSource MixSource { get; set; } = MixSource.MuProgram;
     public ulong MixTargetId { get; set; }
@@ -421,6 +424,7 @@ internal static class InputKindNames
         InputKind.OMT,
         InputKind.NDI,
         InputKind.UVC,
+        InputKind.Desktop,
         InputKind.DeckLink,
         InputKind.Mix,
         InputKind.Audio,
@@ -435,6 +439,7 @@ internal static class InputKindNames
         InputKind.OMT => "OMT",
         InputKind.NDI => "NDI®",
         InputKind.UVC => "UVC",
+        InputKind.Desktop => "Desktop",
         InputKind.Mix => "Mix",
         InputKind.Audio => "Audio",
         InputKind.DeckLink => "DeckLink",

@@ -286,6 +286,7 @@ internal static class MutationJson
         public uint CaptureHeight { get; set; }
         public uint CaptureFpsNum { get; set; }
         public uint CaptureFpsDen { get; set; }
+        public bool DesktopCursor { get; set; } = true;
         public List<string> Tags { get; set; } = [];
         public MixSource MixSource { get; set; }
         public ulong MixTargetId { get; set; }
@@ -329,6 +330,7 @@ internal static class MutationJson
             CaptureHeight = input.CaptureHeight,
             CaptureFpsNum = input.CaptureFpsNum,
             CaptureFpsDen = input.CaptureFpsDen,
+            DesktopCursor = input.DesktopCursor,
             Tags = [.. input.Tags],
             MixSource = input.MixSource,
             MixTargetId = input.MixTargetId,
@@ -639,6 +641,7 @@ internal sealed class LocalEivizBackend : IEivizBackend
         "ndi" => MixerNative.DiscoverNdiText(),
         "uvc" => InputHostDiscovery.CapturesJson(MixerNative.EnumVideoCaptures()),
         "uvcModes" => InputHostDiscovery.ModesJson(MixerNative.EnumVideoCaptureModes(query ?? "")),
+        "desktop" => MixerNative.DiscoverDesktopText(),
         "audio" => MixerNative.AudioProcessListText(),
         _ => MixerNative.DiscoverText()
     };
@@ -1587,7 +1590,7 @@ internal sealed class DisconnectedRemoteBackend : IEivizBackend
     public string Discover(string kind, string query)
     {
         _ = (kind, query);
-        return kind is "uvc" or "uvcModes" ? "[]" : "";
+        return kind is "uvc" or "uvcModes" or "desktop" ? "[]" : "";
     }
     public bool TryGetMix(ulong unitId, out float mix) { mix = 0; _ = unitId; return false; }
     public void BusSources(ulong unitId, out ulong previewGpuId, out ulong programGpuId)
@@ -1644,6 +1647,18 @@ internal static class InputHostDiscovery
         public uint FpsNum { get; set; }
         public uint FpsDen { get; set; }
         public uint Format { get; set; }
+    }
+
+    private sealed class DesktopTargetDto
+    {
+        public string Kind { get; set; } = "";
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public uint Width { get; set; }
+        public uint Height { get; set; }
+        public bool Primary { get; set; }
+        public uint Index { get; set; }
+        public bool Protected { get; set; }
     }
 
     public static string CapturesJson(IEnumerable<(string Name, string Id)> items) =>
@@ -1716,6 +1731,34 @@ internal static class InputHostDiscovery
                     FpsNum = item.FpsNum,
                     FpsDen = item.FpsDen,
                     Format = item.Format
+                })
+                .ToList() ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    public static List<DesktopTargetInfo> DesktopTargets(string payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload) || payload.Trim() == "[]")
+            return [];
+        try
+        {
+            return JsonSerializer.Deserialize<List<DesktopTargetDto>>(payload, Json)?
+                .Where(item => !string.IsNullOrWhiteSpace(item.Id)
+                    && item.Kind is "display" or "window")
+                .Select(item => new DesktopTargetInfo
+                {
+                    Kind = item.Kind,
+                    Id = item.Id,
+                    Name = item.Name,
+                    Width = item.Width,
+                    Height = item.Height,
+                    Primary = item.Primary,
+                    Index = item.Index,
+                    Protected = item.Protected
                 })
                 .ToList() ?? [];
         }

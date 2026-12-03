@@ -425,6 +425,12 @@ internal static partial class MixerNative
     [LibraryImport(LibraryName, EntryPoint = "mixer_video_copy_info")]
     internal static unsafe partial int CopyVideoInfo(ulong id, MixerVideoInfo* info);
 
+    [LibraryImport(LibraryName, EntryPoint = "mixer_desktop_enum_targets")]
+    internal static unsafe partial int DesktopEnumTargets(byte* buffer, nuint capacity);
+
+    [LibraryImport(LibraryName, EntryPoint = "mixer_desktop_start", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int DesktopStart(ulong id, string target, uint cursor, uint fpsNum, uint fpsDen, uint frameBufferFrames);
+
     [LibraryImport(LibraryName, EntryPoint = "mixer_omt_connect", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int ConnectOmt(ulong id, string address, uint useGpu, uint frameBufferFrames, uint quality, uint decodeExact);
 
@@ -678,6 +684,22 @@ internal static partial class MixerNative
                 n = DeckLinkEnumDevices(ptr, (nuint)buffer.Length);
         }
         return ReadDeckLinkJson<DeckLinkDeviceInfo>(buffer, n, out error);
+    }
+
+    /// <summary>The displays and windows the desktop capture can record, as JSON.</summary>
+    internal static string DiscoverDesktopText()
+    {
+        var buffer = new byte[1 << 18];
+        int n;
+        unsafe
+        {
+            fixed (byte* ptr = buffer)
+                n = DesktopEnumTargets(ptr, (nuint)buffer.Length);
+        }
+        // 0, a negative error, or the positive ERR_BUFFER_TOO_SMALL are not JSON.
+        if (n < 2 || n > buffer.Length)
+            return "[]";
+        return System.Text.Encoding.UTF8.GetString(buffer, 0, n);
     }
 
     internal static List<DeckLinkModeInfo> QueryDeckLinkModes(string device, out string error)
@@ -1693,6 +1715,19 @@ internal sealed class DeckLinkModeInfo
     public uint FpsDen { get; set; }
 
     public string Label => !string.IsNullOrWhiteSpace(Name) ? Name : $"{Width}x{Height}";
+}
+
+/// <summary>One display or window the desktop capture can record.</summary>
+internal sealed class DesktopTargetInfo
+{
+    public string Kind { get; set; } = "";
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public uint Width { get; set; }
+    public uint Height { get; set; }
+    public bool Primary { get; set; }
+    public uint Index { get; set; }
+    public bool Protected { get; set; }
 }
 
 
