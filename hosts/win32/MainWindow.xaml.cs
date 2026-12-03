@@ -34,6 +34,8 @@ public partial class MainWindow : Window
     private readonly Dictionary<int, TransitionGroup> _kindMenuGroup = [];
     private readonly DispatcherQueueTimer _meterTimer;
     private readonly DispatcherQueueTimer _tbarTimer;
+    private DispatcherQueueTimer? _moveSettle;
+    private bool _windowMoving;
     private readonly Dictionary<ulong, MeterStrip> _meters = [];
     private readonly Dictionary<ulong, OverlayStrip> _streamStrips = [];
     private readonly Dictionary<ulong, DateTime> _streamDownSince = [];
@@ -111,15 +113,36 @@ public partial class MainWindow : Window
         RefreshReplayUi();
         RebuildStreamToggles();
         RebuildMeters();
-        _meterTimer.Tick += (_, _) => TickMeters();
+        _meterTimer.Tick += (_, _) =>
+        {
+            if (_windowMoving)
+                return;
+            TickMeters();
+        };
         _meterTimer.Start();
         _tbarTimer.Tick += (_, _) =>
         {
+            if (_windowMoving)
+                return;
             ((App)Application.Current).Backend.Poll();
             RefreshStatusBar();
             SyncTBarsFromMixer();
         };
         _tbarTimer.Start();
+        // Moving or resizing the window starves the UI timers and makes the move itself
+        // stutter. Pause them while the window is being dragged and resume once it rests.
+        _moveSettle = DispatcherQueue.CreateTimer();
+        _moveSettle.Interval = TimeSpan.FromMilliseconds(250);
+        _moveSettle.IsRepeating = false;
+        _moveSettle.Tick += (_, _) => _windowMoving = false;
+        AppWindow.Changed += (_, args) =>
+        {
+            if (!args.DidPositionChange && !args.DidSizeChange)
+                return;
+            _windowMoving = true;
+            _moveSettle.Stop();
+            _moveSettle.Start();
+        };
         WindowRoot.Loaded += (_, _) => _ = PromptMissingMedia();
         Closed += (_, _) =>
         {
