@@ -318,7 +318,7 @@
                     <TextBlock Style="{StaticResource BandTitle}" VerticalAlignment="Center"
                                Text="{host:LocExtension Key=replay.playlist}"/>
                     <StackPanel Orientation="Horizontal" Margin="8,0,0,0">
-                        <ComboBox x:Name="PlaylistBox" Width="160" Height="28" VerticalContentAlignment="Center"
+                        <ComboBox MinHeight="0" Padding="8,0" x:Name="PlaylistBox" Width="160" Height="28" VerticalContentAlignment="Center"
                                   DisplayMemberPath="Name" SelectionChanged="Playlist_Changed"
                                   ToolTipService.ToolTip="{host:LocExtension Key=replay.playlistPickHelp}"/>
                         <TextBox MinHeight="0" Padding="8,0" x:Name="PlaylistNameBox" Width="120" Height="28" Margin="4,0,0,0"
@@ -331,7 +331,7 @@
                         <!-- Whether a new clip joins the end of the list or slots in by its
                              timecode. A show is usually assembled in order; a highlight found
                              late belongs where it happened. -->
-                        <ComboBox x:Name="ClipOrderBox" Width="128" Height="28" Margin="4,0,0,0"
+                        <ComboBox MinHeight="0" Padding="8,0" x:Name="ClipOrderBox" Width="128" Height="28" Margin="4,0,0,0"
                                   VerticalContentAlignment="Center"
                                   AutomationProperties.AutomationId="ClipOrderBox"
                                   ToolTipService.ToolTip="{host:LocExtension Key=replay.clipOrderHint}"
@@ -425,22 +425,22 @@
                                          ToolTipService.ToolTip="{host:LocExtension Key=replay.rangeHelp}"/>
                                 <TextBlock Grid.Column="3" Text="{Binding DurationText}" FontFamily="Consolas"
                                            VerticalAlignment="Center" Margin="4,0"/>
-                                <ComboBox Grid.Column="4" Height="24" Margin="1" DisplayMemberPath="Label"
+                                <ComboBox MinHeight="0" Padding="8,0" Grid.Column="4" Height="24" Margin="1" DisplayMemberPath="Label"
                                           ItemsSource="{Binding AngleOptions}" SelectedItem="{Binding AngleOption, Mode=TwoWay}"/>
-                                <ComboBox Grid.Column="5" Height="24" Margin="1" DisplayMemberPath="Label"
+                                <ComboBox MinHeight="0" Padding="8,0" Grid.Column="5" Height="24" Margin="1" DisplayMemberPath="Label"
                                           ItemsSource="{Binding SpeedOptions}" SelectedItem="{Binding SpeedOption, Mode=TwoWay}"/>
                                 <!-- A transition is its kind, where it comes from, how long it holds
                                      and whether it overlaps the next clip. Leaving only the kind here
                                      made the other three unreachable. -->
                                 <StackPanel Grid.Column="6" Orientation="Horizontal">
-                                    <ComboBox Width="100" Height="24" Margin="1" DisplayMemberPath="Label"
+                                    <ComboBox MinHeight="0" Padding="8,0" Width="100" Height="24" Margin="1" DisplayMemberPath="Label"
                                               ItemsSource="{Binding TransitionOptions}" SelectedItem="{Binding TransitionOption, Mode=TwoWay}"
                                               ToolTipService.ToolTip="{host:LocExtension Key=replay.transition}"/>
-                                    <ComboBox Width="74" Height="24" Margin="4,1,1,1" DisplayMemberPath="Label"
+                                    <ComboBox MinHeight="0" Padding="8,0" Width="74" Height="24" Margin="4,1,1,1" DisplayMemberPath="Label"
                                               Visibility="{Binding DirectionVisibility}"
                                               ItemsSource="{Binding DirectionOptions}" SelectedItem="{Binding DirectionOption, Mode=TwoWay}"
                                               ToolTipService.ToolTip="{host:LocExtension Key=replay.directionHelp}"/>
-                                    <ComboBox Width="86" Height="24" Margin="4,1,1,1" DisplayMemberPath="Label"
+                                    <ComboBox MinHeight="0" Padding="8,0" Width="86" Height="24" Margin="4,1,1,1" DisplayMemberPath="Label"
                                               ItemsSource="{Binding TimingOptions}" SelectedItem="{Binding TimingOption, Mode=TwoWay}"
                                               ToolTipService.ToolTip="{host:LocExtension Key=replay.timingHelp}"/>
                                     <TextBox MinHeight="0" Padding="8,0" Width="42" Height="24" Margin="4,1,1,1" VerticalContentAlignment="Center"
@@ -452,7 +452,7 @@
                                                VerticalAlignment="Center" Margin="3,0,0,0" Foreground="{ThemeResource DimForeground}"
                                                Visibility="{Binding LengthVisibility}"/>
                                 </StackPanel>
-                                <ComboBox Grid.Column="7" Height="24" Margin="1" DisplayMemberPath="Label"
+                                <ComboBox MinHeight="0" Padding="8,0" Grid.Column="7" Height="24" Margin="1" DisplayMemberPath="Label"
                                           ItemsSource="{Binding AudioOptions}" SelectedItem="{Binding AudioOption, Mode=TwoWay}"
                                           ToolTipService.ToolTip="{host:LocExtension Key=replay.clipAudioHelp}"/>
                                 <StackPanel Grid.Column="8" Orientation="Horizontal">
@@ -481,12 +481,12 @@
                 <hostControls:WrapPanel controls:DockPanel.Dock="Left">
                     <TextBlock Text="{host:LocExtension Key=replay.defaultTransition}"
                                VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{ThemeResource DimForeground}" FontSize="11"/>
-                    <ComboBox x:Name="DefaultKindBox" Width="104" Height="26" Margin="0,0,4,0"
+                    <ComboBox MinHeight="0" Padding="8,0" x:Name="DefaultKindBox" Width="104" Height="26" Margin="0,0,4,0"
                               VerticalContentAlignment="Center" SelectionChanged="DefaultTransition_Changed">
                         <ComboBoxItem Content="{host:LocExtension Key=replay.transitionCut}" Tag="Cut" IsSelected="True"/>
                         <ComboBoxItem Content="{host:LocExtension Key=replay.transitionDissolve}" Tag="Dissolve"/>
                     </ComboBox>
-                    <ComboBox x:Name="DefaultTimingBox" Width="130" Height="26" Margin="0,0,4,0"
+                    <ComboBox MinHeight="0" Padding="8,0" x:Name="DefaultTimingBox" Width="130" Height="26" Margin="0,0,4,0"
                               VerticalContentAlignment="Center" SelectionChanged="DefaultTransition_Changed"
                               ToolTipService.ToolTip="{host:LocExtension Key=replay.timingHelp}">
                         <ComboBoxItem Content="{host:LocExtension Key=replay.timingOverwrap}" Tag="Overwrap" IsSelected="True"/>

@@ -132,7 +132,7 @@
                     <StackPanel Grid.Column="0" Margin="0,0,8,0">
                         <TextBlock Style="{StaticResource FieldLabel}"
                                    Text="{host:LocExtension Key=settings.replayProfile}"/>
-                        <ComboBox x:Name="ProfileBox" Height="28">
+                        <ComboBox MinHeight="0" Padding="8,0" x:Name="ProfileBox" Height="28">
                             <ComboBoxItem Content="HQ" Tag="Hq"/>
                             <ComboBoxItem Content="SQ" Tag="Sq" IsSelected="True"/>
                             <ComboBoxItem Content="LQ" Tag="Lq"/>
@@ -141,7 +141,7 @@
                     <StackPanel Grid.Column="1" Margin="8,0,0,0">
                         <TextBlock Style="{StaticResource FieldLabel}"
                                    Text="{host:LocExtension Key=replay.retention}"/>
-                        <ComboBox x:Name="RetentionBox" Height="28" />
+                        <ComboBox MinHeight="0" Padding="8,0" x:Name="RetentionBox" Height="28" />
                     </StackPanel>
                 </Grid>
                 <Grid Margin="0,12,0,0">
@@ -179,7 +179,7 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                     <TextBlock Text="{host:LocExtension Key=replay.overflow}" VerticalAlignment="Center"/>
-                    <ComboBox x:Name="OverflowBox" Width="220" Height="28" Margin="8,0,0,0">
+                    <ComboBox MinHeight="0" Padding="8,0" x:Name="OverflowBox" Width="220" Height="28" Margin="8,0,0,0">
                         <ComboBoxItem Content="{host:LocExtension Key=replay.overflowDrop}" Tag="DropFrames" IsSelected="True"/>
                         <ComboBoxItem Content="{host:LocExtension Key=replay.overflowStop}" Tag="StopRecording"/>
                     </ComboBox>
@@ -206,7 +206,7 @@
                     <StackPanel Grid.Column="2" Margin="8,0,0,0">
                         <TextBlock Style="{StaticResource FieldLabel}"
                                    Text="{host:LocExtension Key=replay.deckRefresh}"/>
-                        <ComboBox x:Name="DeckPresentBox" Height="28"
+                        <ComboBox MinHeight="0" Padding="8,0" x:Name="DeckPresentBox" Height="28"
                                   ToolTipService.ToolTip="{host:LocExtension Key=replay.deckRefreshHelp}"/>
                     </StackPanel>
                 </Grid>
@@ -257,26 +257,26 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBox MinHeight="0" Padding="8,0" Grid.Column="0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                                          Height="24" Margin="2,1" VerticalContentAlignment="Center"/>
-                                <ComboBox Grid.Column="1" ItemsSource="{Binding KindOptions}" DisplayMemberPath="Label"
+                                <ComboBox MinHeight="0" Padding="8,0" Grid.Column="1" ItemsSource="{Binding KindOptions}" DisplayMemberPath="Label"
                                           SelectedItem="{Binding KindOption, Mode=TwoWay}"
                                           Height="24" Margin="2,1"/>
-                                <ComboBox Grid.Column="2" ItemsSource="{Binding SourceOptions}" DisplayMemberPath="Label"
+                                <ComboBox MinHeight="0" Padding="8,0" Grid.Column="2" ItemsSource="{Binding SourceOptions}" DisplayMemberPath="Label"
                                           SelectedItem="{Binding SourceOption, Mode=TwoWay}"
                                           Height="24" Margin="2,1"/>
                                 <!-- Where this angle is encoded: GPU keeps the picture on
                                      the GPU from the scene to the stored packet. -->
-                                <ComboBox Grid.Column="3" ItemsSource="{Binding EncoderOptions}" DisplayMemberPath="Label"
+                                <ComboBox MinHeight="0" Padding="8,0" Grid.Column="3" ItemsSource="{Binding EncoderOptions}" DisplayMemberPath="Label"
                                           SelectedItem="{Binding EncoderOption, Mode=TwoWay}"
                                           Height="24" Margin="2,1"
                                           ToolTipService.ToolTip="{host:LocExtension Key=replay.encoderHelp}"/>
-                                <ComboBox Grid.Column="4" ItemsSource="{Binding AudioOptions}" DisplayMemberPath="Label"
+                                <ComboBox MinHeight="0" Padding="8,0" Grid.Column="4" ItemsSource="{Binding AudioOptions}" DisplayMemberPath="Label"
                                           SelectedItem="{Binding AudioOption, Mode=TwoWay}"
                                           Height="24" Margin="2,1"
                                           ToolTipService.ToolTip="{host:LocExtension Key=replay.audioHelp}"/>
                                 <!-- WINUI: the WPF cell turned its border red through a DataTrigger on
                                      HasDrive; WinUI has no style or data triggers, so the cell keeps
                                      the tooltip and Apply names the angle that has no drive. -->
-                                <ComboBox Grid.Column="5" ItemsSource="{Binding DriveOptions}" DisplayMemberPath="Label"
+                                <ComboBox MinHeight="0" Padding="8,0" Grid.Column="5" ItemsSource="{Binding DriveOptions}" DisplayMemberPath="Label"
                                           SelectedItem="{Binding DriveOption, Mode=TwoWay}"
                                           Height="24" Margin="2,1"
                                           ToolTipService.ToolTip="{host:LocExtension Key=replay.driveRequired}"/>

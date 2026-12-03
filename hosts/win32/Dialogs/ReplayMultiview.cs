@@ -40,7 +40,7 @@ internal static class ReplayMultiview
     {
         if (count <= 0)
             return (1, 1);
-        var columns = (int)Math.Ceiling(Math.Sqrt(count * 16.0 / 9.0));
+        var columns = (int)Math.Ceiling(Math.Sqrt(count));
         columns = Math.Clamp(columns, 1, count);
         return (columns, (int)Math.Ceiling(count / (double)columns));
     }
@@ -70,15 +70,21 @@ internal static class ReplayMultiview
         {
             var column = index % columns;
             var row = index / columns;
+            // A cell is 16:9 only when the grid happens to be square, so fit the tile
+            // inside it instead of stretching the picture to the cell edges. The scene is
+            // 16:9, so a 16:9 tile is a square in this fractional space.
+            var tile = Math.Min(cellWidth, cellHeight);
+            var insetX = (cellWidth - tile) / 2;
+            var insetY = (cellHeight - tile) / 2;
             layers[index] = new OverlayDesc
             {
                 SourceId = sources[index],
                 Rect = new Rect
                 {
-                    X = (column * cellWidth) + Gap,
-                    Y = (row * cellHeight) + Gap,
-                    Width = cellWidth - (Gap * 2),
-                    Height = cellHeight - (Gap * 2),
+                    X = (column * cellWidth) + insetX + Gap,
+                    Y = (row * cellHeight) + insetY + Gap,
+                    Width = tile - (Gap * 2),
+                    Height = tile - (Gap * 2),
                 },
                 Crop = new Rect { X = 0, Y = 0, Width = 1, Height = 1 },
                 Opacity = 1.0f,

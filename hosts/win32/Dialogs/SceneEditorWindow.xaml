@@ -28,7 +28,7 @@
                         <host:WrapPanel x:Name="PresetCards"/>
                     </ScrollViewer>
                     <TextBlock Text="Copy from" Margin="0,8,0,4"/>
-                    <ComboBox x:Name="CopyFromBox" Height="28" SelectionChanged="CopyFrom_SelectionChanged"/>
+                    <ComboBox MinHeight="0" Padding="8,0" x:Name="CopyFromBox" Height="28" SelectionChanged="CopyFrom_SelectionChanged"/>
                     <Button Content="Save preset" Height="26" Margin="0,8,0,8" Click="SavePreset_Click"/>
                     <ComboBox x:Name="InputPick" Margin="0,0,0,6"/>
                     <Button Content="Add layer" Height="28" Click="AddLayer_Click"/>

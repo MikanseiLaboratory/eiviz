@@ -205,7 +205,7 @@
                     <ListBox x:Name="UvcList" Height="220" Margin="0,12,0,8" Background="{ThemeResource FieldBackground}"
                              SelectionChanged="UvcList_SelectionChanged"/>
                     <TextBlock Text="Mode" Margin="0,0,0,4" Foreground="{ThemeResource TextForeground}"/>
-                    <ComboBox x:Name="UvcModeBox" Height="28"/>
+                    <ComboBox MinHeight="0" Padding="8,0" x:Name="UvcModeBox" Height="28"/>
                     <TextBlock Text="Frame buffer (frames)" Margin="0,12,0,4" Foreground="{ThemeResource TextForeground}"/>
                     <ComboBox x:Name="UvcBufferBox" Width="220" HorizontalAlignment="Left" Margin="0,0,0,8">
                         <ComboBoxItem Content="1" Tag="1"/>
@@ -230,10 +230,10 @@
                     <TextBlock x:Name="DeckLinkStatus" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#C88"/>
                     <TextBlock Text="{host:LocExtension Key=settings.decklinkDevice}" Margin="0,12,0,4"
                                Foreground="{ThemeResource TextForeground}"/>
-                    <ComboBox x:Name="DeckLinkDeviceBox" Height="28" DisplayMemberPath="Label" SelectionChanged="DeckLinkDevice_Changed"/>
+                    <ComboBox MinHeight="0" Padding="8,0" x:Name="DeckLinkDeviceBox" Height="28" DisplayMemberPath="Label" SelectionChanged="DeckLinkDevice_Changed"/>
                     <TextBlock Text="{host:LocExtension Key=settings.decklinkMode}" Margin="0,12,0,4"
                                Foreground="{ThemeResource TextForeground}"/>
-                    <ComboBox x:Name="DeckLinkModeBox" Height="28" DisplayMemberPath="Label"/>
+                    <ComboBox MinHeight="0" Padding="8,0" x:Name="DeckLinkModeBox" Height="28" DisplayMemberPath="Label"/>
                     <TextBlock Text="Frame buffer (frames)" Margin="0,12,0,4" Foreground="{ThemeResource TextForeground}"/>
                     <ComboBox x:Name="DeckLinkBufferBox" Width="220" HorizontalAlignment="Left" Margin="0,0,0,8">
                         <ComboBoxItem Content="1" Tag="1" IsSelected="True"/>
@@ -249,7 +249,7 @@
                 <StackPanel x:Name="MixPanel" Visibility="Collapsed">
                     <TextBlock Text="Mixing Unit or session Multiview" Margin="0,0,0,8"
                                Foreground="{ThemeResource TextForeground}"/>
-                    <ComboBox x:Name="MixTargetBox" Height="28" SelectionChanged="MixTarget_Changed"/>
+                    <ComboBox MinHeight="0" Padding="8,0" x:Name="MixTargetBox" Height="28" SelectionChanged="MixTarget_Changed"/>
                     <TextBlock Text="Bus" Margin="0,12,0,4" Foreground="{ThemeResource TextForeground}"/>
                     <ComboBox x:Name="MixBusBox" Width="220" HorizontalAlignment="Left" Margin="0,0,0,8">
                         <ComboBoxItem Content="Preview" Tag="preview"/>
@@ -278,22 +278,22 @@
                     </ComboBox>
                     <StackPanel x:Name="AudioDevicePanel">
                         <TextBlock Text="Device" Margin="0,0,0,4" Foreground="{ThemeResource TextForeground}"/>
-                        <ComboBox x:Name="AudioDeviceBox" Height="28" SelectionChanged="AudioDevice_Changed"/>
+                        <ComboBox MinHeight="0" Padding="8,0" x:Name="AudioDeviceBox" Height="28" SelectionChanged="AudioDevice_Changed"/>
                     </StackPanel>
                     <StackPanel x:Name="AudioMapPanel" Visibility="Collapsed">
                         <TextBlock Text="Map" Margin="0,8,0,4" Foreground="{ThemeResource TextForeground}"/>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="L" Width="16" VerticalAlignment="Center" Foreground="{ThemeResource TextForeground}"/>
-                            <ComboBox x:Name="AudioMapLeftBox" Width="80" Height="28" Margin="0,0,12,0"/>
+                            <ComboBox MinHeight="0" Padding="8,0" x:Name="AudioMapLeftBox" Width="80" Height="28" Margin="0,0,12,0"/>
                             <TextBlock Text="R" Width="16" VerticalAlignment="Center" Foreground="{ThemeResource TextForeground}"/>
-                            <ComboBox x:Name="AudioMapRightBox" Width="80" Height="28"/>
+                            <ComboBox MinHeight="0" Padding="8,0" x:Name="AudioMapRightBox" Width="80" Height="28"/>
                         </StackPanel>
                     </StackPanel>
                     <StackPanel x:Name="AudioProcessPanel" Visibility="Collapsed">
                         <TextBlock Text="Process" Margin="0,0,0,4" Foreground="{ThemeResource TextForeground}"/>
                         <controls:DockPanel>
                             <Button controls:DockPanel.Dock="Right" Content="Refresh" Width="88" Click="RefreshAudioProcesses_Click"/>
-                            <ComboBox x:Name="AudioProcessBox" Height="28" Margin="0,0,8,0"/>
+                            <ComboBox MinHeight="0" Padding="8,0" x:Name="AudioProcessBox" Height="28" Margin="0,0,8,0"/>
                         </controls:DockPanel>
                     </StackPanel>
                     <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{ThemeResource DimForeground}"

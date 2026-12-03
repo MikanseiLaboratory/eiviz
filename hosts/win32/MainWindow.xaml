@@ -80,7 +80,7 @@
                                         <controls:DockPanel>
                                             <Border x:Name="PreviewHeader" controls:DockPanel.Dock="Top" Background="#00FF00" Padding="8,4">
                                                 <controls:DockPanel>
-                                                    <ComboBox x:Name="PreviewSourceBox" controls:DockPanel.Dock="Right" Width="220" Height="22"
+                                                    <ComboBox MinHeight="0" Padding="8,0" x:Name="PreviewSourceBox" controls:DockPanel.Dock="Right" Width="220" Height="22"
                                                               Visibility="Collapsed" SelectionChanged="PreviewSource_SelectionChanged" />
                                                     <TextBlock x:Name="PreviewHeaderText" Text="{host:LocExtension Key=chrome.preview}" FontWeight="Bold" Foreground="#111" VerticalAlignment="Center" />
                                                 </controls:DockPanel>
@@ -96,7 +96,7 @@
                                         <controls:DockPanel>
                                             <Border controls:DockPanel.Dock="Top" Background="{ThemeResource ChromeBackground}" Padding="8,4">
                                                 <controls:DockPanel>
-                                                    <ComboBox x:Name="MultiviewSourceBox" controls:DockPanel.Dock="Right" Width="220" Height="22"
+                                                    <ComboBox MinHeight="0" Padding="8,0" x:Name="MultiviewSourceBox" controls:DockPanel.Dock="Right" Width="220" Height="22"
                                                               Visibility="Collapsed" SelectionChanged="MultiviewSource_SelectionChanged" />
                                                     <TextBlock Text="{host:LocExtension Key=chrome.multiview}" FontWeight="Bold" Foreground="{ThemeResource TextForeground}" VerticalAlignment="Center" />
                                                 </controls:DockPanel>
@@ -139,7 +139,7 @@
                                     <controls:DockPanel>
                                         <Border x:Name="ProgramHeader" controls:DockPanel.Dock="Top" Background="#FF0000" Padding="8,4">
                                             <controls:DockPanel>
-                                                <ComboBox x:Name="ProgramSourceBox" controls:DockPanel.Dock="Right" Width="220" Height="22"
+                                                <ComboBox MinHeight="0" Padding="8,0" x:Name="ProgramSourceBox" controls:DockPanel.Dock="Right" Width="220" Height="22"
                                                           Visibility="Collapsed" SelectionChanged="ProgramSource_SelectionChanged" />
                                                 <TextBlock x:Name="ProgramHeaderText" Text="{host:LocExtension Key=chrome.program}" FontWeight="Bold" Foreground="#111" VerticalAlignment="Center" />
                                             </controls:DockPanel>
