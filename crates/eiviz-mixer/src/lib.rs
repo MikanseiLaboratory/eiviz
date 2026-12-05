@@ -957,6 +957,14 @@ pub(crate) fn send_gpu_and_wait_timeout(
     }
 }
 
+/// A detach is teardown, not work. When there is no mixer left, the mixer took every
+/// surface with it, so "not created" describes the state the caller asked for rather
+/// than a failure. Hosts detach from window-close and view-teardown paths, and the
+/// Windows host used to turn this code into an unhandled exception on exit.
+fn teardown_result(code: i32) -> i32 {
+    if code == ERR_NOT_CREATED { OK } else { code }
+}
+
 pub(crate) fn set_error(telemetry: &Mutex<Telemetry>, message: impl Into<String>) {
     telemetry.lock_or_recover().last_error = message.into();
 }
@@ -3081,7 +3089,7 @@ fn mixer_unit_detach_native_ffi(unit_id: u64, kind: u32, native_kind: u32, handl
     let Ok(surface) = NativeSurface::parse(native_kind, handle) else {
         return ERR_INVALID_ARGUMENT;
     };
-    send_gpu_and_wait_timeout(
+    teardown_result(send_gpu_and_wait_timeout(
         |mixer, reply| {
             if mixer
                 .cmds
@@ -3098,7 +3106,7 @@ fn mixer_unit_detach_native_ffi(unit_id: u64, kind: u32, native_kind: u32, handl
             OK
         },
         Duration::from_secs(2),
-    )
+    ))
 }
 
 #[unsafe(no_mangle)]
@@ -3216,7 +3224,7 @@ pub extern "C" fn mixer_detach_monitor(monitor_id: u64) -> i32 {
 }
 
 fn mixer_detach_monitor_ffi(monitor_id: u64) -> i32 {
-    send_gpu_and_wait(|mixer, reply| {
+    teardown_result(send_gpu_and_wait(|mixer, reply| {
         if mixer
             .cmds
             .send(GpuCmd::DetachMonitor { monitor_id, reply })
@@ -3225,7 +3233,7 @@ fn mixer_detach_monitor_ffi(monitor_id: u64) -> i32 {
             return ERR_DEVICE;
         }
         OK
-    })
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -8843,6 +8851,71 @@ mod tests {
                 ERR_INVALID_ARGUMENT
             );
         }
+    }
+
+    /// Closing a window detaches its surfaces even when the mixer has already been
+    /// destroyed. Nothing is attached at that point, which is exactly the state the
+    /// caller asked for, so the detach has to read as done: the Windows host used to
+    /// turn this code into an unhandled exception while it exited.
+    #[test]
+    #[serial(mixer)]
+    fn detach_without_a_mixer_is_teardown_that_already_happened() {
+        mixer_destroy();
+        assert_eq!(mixer_detach_monitor(1), OK);
+        #[cfg(windows)]
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_WIN32_HWND, 1),
+            OK
+        );
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_APPKIT_NSVIEW, 1),
+            OK
+        );
+    }
+
+    /// Only teardown is allowed to be quiet. A surface the mixer cannot name, and a
+    /// missing handle, stay argument errors so a broken host still hears about it.
+    #[test]
+    fn detach_still_rejects_a_surface_it_cannot_name() {
+        mixer_destroy();
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, 99, 1),
+            ERR_INVALID_ARGUMENT
+        );
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_WIN32_HWND, 0),
+            ERR_INVALID_ARGUMENT
+        );
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_WIN32_HWND, 1),
+            ERR_INVALID_ARGUMENT
+        );
+    }
+
+    /// A host that retries its teardown detaches a surface the render thread never
+    /// attached, twice, and must be told both times that there is nothing left.
+    #[cfg(windows)]
+    #[test]
+    #[serial(mixer)]
+    fn detach_repeatedly_with_a_live_mixer_succeeds() {
+        mixer_destroy();
+        assert_eq!(mixer_create(0, 60, 1), OK);
+        for _ in 0..2 {
+            assert_eq!(
+                mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_WIN32_HWND, 1),
+                OK
+            );
+            assert_eq!(mixer_detach_monitor(1), OK);
+        }
+        mixer_destroy();
+        // The same calls after the mixer is gone are the shutdown path the log showed.
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_WIN32_HWND, 1),
+            OK
+        );
+        assert_eq!(mixer_detach_monitor(1), OK);
     }
 
     fn last_error_text() -> String {
