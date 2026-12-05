@@ -19,7 +19,7 @@ internal static class HostLog
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             if (args.ExceptionObject is Exception ex)
-                WriteCrash(ex);
+                WriteCrash(ex, "appdomain");
             else
                 Write("ERROR", args.ExceptionObject?.ToString() ?? "unhandled");
             TryWriteMinidump();
@@ -51,13 +51,18 @@ internal static class HostLog
 
     internal static void WriteException(Exception ex) => Write("ERROR", ex.ToString());
 
-    internal static void WriteCrash(Exception ex)
+    /// <param name="where">
+    /// The path the crash came through: a startup failure, the UI thread's unhandled
+    /// exception, or a thread the runtime caught on the way out. The same exception
+    /// type means something different on each, so the log has to say which.
+    /// </param>
+    internal static void WriteCrash(Exception ex, string where)
     {
         // The header is how a crash is recognised later: the type, the HRESULT, the
         // message and the build that produced it. A XAML load failure keeps its whole
         // detail in the HRESULT and leaves the message at "XAML parsing failed.", so the
         // stack alone cannot say which failure it was.
-        var header = DescribeCrash(ex);
+        var header = DescribeCrash(ex, where);
         Write("ERROR", header);
         Write("ERROR", ex.ToString());
         try
@@ -71,10 +76,11 @@ internal static class HostLog
         }
     }
 
-    private static string DescribeCrash(Exception ex)
+    private static string DescribeCrash(Exception ex, string where)
     {
         var text = new System.Text.StringBuilder("crash managed");
-        text.Append(" type=").Append(ex.GetType().FullName)
+        text.Append(" where=").Append(where)
+            .Append(" type=").Append(ex.GetType().FullName)
             .Append(" hresult=0x").Append(ex.HResult.ToString("X8"))
             .Append(" version=").Append(HostVersion.Display)
             .Append(" message=\"").Append(OneLine(ex.Message)).Append('"');

@@ -71,7 +71,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            HostLog.WriteCrash(ex);
+            HostLog.WriteCrash(ex, "startup");
             // A startup failure must never look like a crash. The operator gets the
             // reason, what to do about it, and where the log is, and the process exits
             // with a code that says it failed.
@@ -591,7 +591,7 @@ public partial class App : Application
 
     private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
-        HostLog.WriteCrash(e.Exception);
+        HostLog.WriteCrash(e.Exception, "dispatcher");
         // A failed startup leaves no usable session, so only a running switcher keeps going.
         if (!_started)
             return;
