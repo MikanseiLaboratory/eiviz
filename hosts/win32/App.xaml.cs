@@ -34,6 +34,9 @@ public partial class App : Application
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         Loc.Apply(AppPrefs.Current.Language);
         ThemeService.Apply(AppPrefs.Current.Theme);
+        // What a failed window load needs to be diagnosable: which theme the resources
+        // were resolved against, and which theme dictionaries this build carries.
+        HostLog.Write("INFO", $"start {ThemeService.Describe()} version={HostVersion.Display}");
         _uiSettings.ColorValuesChanged += (_, _) => Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(() =>
         {
             if (AppPrefs.Current.Theme == AppThemeMode.System)
@@ -72,6 +75,8 @@ public partial class App : Application
         catch (Exception ex)
         {
             HostLog.WriteCrash(ex, "startup");
+            if (ex is Microsoft.UI.Xaml.Markup.XamlParseException)
+                LogXamlFailure();
             // A startup failure must never look like a crash. The operator gets the
             // reason, what to do about it, and where the log is, and the process exits
             // with a code that says it failed.
@@ -81,6 +86,22 @@ public partial class App : Application
                 HostMessageButtons.Ok,
                 HostMessageIcon.Error);
             Exit();
+        }
+    }
+
+    /// <summary>
+    /// A window that fails to load keeps its reason in the theme it resolved against, not
+    /// in the exception: record which theme and which dictionaries this build had.
+    /// </summary>
+    private static void LogXamlFailure()
+    {
+        try
+        {
+            HostLog.Write("ERROR", $"xaml load failed: {ThemeService.Describe()}");
+        }
+        catch (Exception ex)
+        {
+            HostLog.WriteException(ex);
         }
     }
 

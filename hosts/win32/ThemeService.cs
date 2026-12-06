@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
+using System.Runtime.InteropServices;
 
 namespace Eiviz.Host;
 
@@ -12,6 +13,36 @@ namespace Eiviz.Host;
 internal static class ThemeService
 {
     public static bool IsDark => Resolve(AppPrefs.Current.Theme) == AppThemeMode.Dark;
+
+    /// <summary>
+    /// Whether Windows is running a contrast theme. WinUI ignores <c>RequestedTheme</c>
+    /// while one is active, so this is a third theme rather than a variant of light or
+    /// dark: without a HighContrast dictionary the window cannot load at all.
+    /// </summary>
+    public static bool IsHighContrast
+    {
+        get
+        {
+            var info = new HighContrastInfo { cbSize = Marshal.SizeOf<HighContrastInfo>() };
+            return SystemParametersInfo(SpiGetHighContrast, (uint)info.cbSize, ref info, 0)
+                && (info.dwFlags & HcfHighContrastOn) != 0;
+        }
+    }
+
+    /// <summary>The ThemeDictionaries key WinUI resolves for the current theme.</summary>
+    public static string ThemeKey => IsHighContrast ? "HighContrast" : IsDark ? "Dark" : "Light";
+
+    /// <summary>
+    /// What a XAML load failure needs to be diagnosable: the theme the resources were
+    /// resolved against, and the theme dictionaries the app actually carries.
+    /// </summary>
+    public static string Describe()
+    {
+        var dictionaries = string.Join(",", Application.Current.Resources.ThemeDictionaries.Keys);
+        return $"theme={(IsDark ? "dark" : "light")}"
+            + $" highcontrast={(IsHighContrast ? "on" : "off")}"
+            + $" dictionaries={dictionaries}";
+    }
 
     public static void Apply(AppThemeMode mode)
     {
@@ -58,4 +89,24 @@ internal static class ThemeService
             return AppThemeMode.Dark;
         }
     }
+
+    /// <summary>HIGHCONTRAST from WinUser.h.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HighContrastInfo
+    {
+        public int cbSize;
+        public uint dwFlags;
+        public nint lpszDefaultScheme;
+    }
+
+    private const uint SpiGetHighContrast = 0x0042;
+    private const uint HcfHighContrastOn = 0x0001;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(
+        uint action,
+        uint param,
+        ref HighContrastInfo data,
+        uint winIni);
 }
