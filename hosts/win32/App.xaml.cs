@@ -36,7 +36,10 @@ public partial class App : Application
         ThemeService.Apply(AppPrefs.Current.Theme);
         // What a failed window load needs to be diagnosable: which theme the resources
         // were resolved against, and which theme dictionaries this build carries.
-        HostLog.Write("INFO", $"start {ThemeService.Describe()} version={HostVersion.Display}");
+        HostLog.Write(
+            "INFO",
+            $"start {ThemeService.Describe()} version={HostVersion.Display}"
+                + $" dir={AppContext.BaseDirectory} xaml={XamlPayloadStatus()}");
         _uiSettings.ColorValuesChanged += (_, _) => Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(() =>
         {
             if (AppPrefs.Current.Theme == AppThemeMode.System)
@@ -103,6 +106,19 @@ public partial class App : Application
         {
             HostLog.WriteException(ex);
         }
+    }
+
+    /// <summary>
+    /// The window is compiled XAML read from the install folder, so a partial or mixed
+    /// install is a startup failure with no other symptom. Name the files it needs.
+    /// </summary>
+    private static string XamlPayloadStatus()
+    {
+        string[] needed = ["Eiviz.Host.pri", "App.xbf", "MainWindow.xbf", Path.Combine("Themes", "Theme.xbf")];
+        var missing = needed
+            .Where(name => !File.Exists(Path.Combine(AppContext.BaseDirectory, name)))
+            .ToArray();
+        return missing.Length == 0 ? "ok" : $"missing:{string.Join(',', missing)}";
     }
 
     private async Task<bool> TryLoadStartupSessionAsync(string[] args)

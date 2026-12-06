@@ -79,6 +79,14 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+; A self-contained publish is a few hundred files, and the set changes between builds
+; (a page's .xbf, a runtime dll). An upgrade that only overwrites by name leaves the
+; files this build no longer ships, and the app loads its XAML from this folder: a
+; leftover is a file the new version can pick up by mistake. {app} holds nothing but
+; the install, so an upgrade starts from an empty one.
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\*"
+
 ; Shortcut icons come from the installed executables, which embed the app icon
 ; through ApplicationIcon. They must not point into the build tree: that path
 ; does not exist on the user's machine, and Windows then falls back to the
