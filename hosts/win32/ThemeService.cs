@@ -34,14 +34,39 @@ internal static class ThemeService
 
     /// <summary>
     /// What a XAML load failure needs to be diagnosable: the theme the resources were
-    /// resolved against, and the theme dictionaries the app actually carries.
+    /// resolved against, the theme dictionaries this build carries, and whether the key
+    /// a window needs first actually resolves. The dictionaries live inside the merged
+    /// Theme.xaml, not on <c>Application.Resources</c>, so they are read from there.
     /// </summary>
     public static string Describe()
     {
-        var dictionaries = string.Join(",", Application.Current.Resources.ThemeDictionaries.Keys);
+        var keys = Application.Current.Resources.MergedDictionaries
+            .SelectMany(dictionary => dictionary.ThemeDictionaries.Keys)
+            .Select(key => Convert.ToString(key) ?? "?")
+            .Distinct()
+            .ToArray();
+        // WindowBackground is the first brush a window asks for, and every theme dictionary
+        // defines it, so it doubles as the canary for "this window can resolve its theme".
+        var canary = MergedThemeDictionary("WindowBackground") is null ? "missing" : "ok";
         return $"theme={(IsDark ? "dark" : "light")}"
             + $" highcontrast={(IsHighContrast ? "on" : "off")}"
-            + $" dictionaries={dictionaries}";
+            + $" dictionaries={(keys.Length == 0 ? "none" : string.Join(",", keys))}"
+            + $" WindowBackground={canary}";
+    }
+
+    /// <summary>The merged dictionary WinUI resolves the current theme against.</summary>
+    internal static ResourceDictionary? MergedThemeDictionary(string key)
+    {
+        foreach (var dictionary in Application.Current.Resources.MergedDictionaries)
+        {
+            if (dictionary.ThemeDictionaries.TryGetValue(ThemeKey, out var themed)
+                && themed is ResourceDictionary theme
+                && theme.TryGetValue(key, out _))
+            {
+                return theme;
+            }
+        }
+        return null;
     }
 
     public static void Apply(AppThemeMode mode)
