@@ -128,7 +128,15 @@ public sealed class VideoSurface : UserControl
             // attached (or one whose mixer is already going away) must not throw, or the
             // exception takes the process down while the window closes.
             if (code != 0)
-                HostLog.Write("WARN", $"detach surface failed ({code})");
+            {
+                // Name the surface and the code: a bare number in the log does not say
+                // which tile failed or whether it was the mixer or the window that went.
+                HostLog.Write(
+                    "WARN",
+                    IsMonitor
+                        ? $"detach monitor failed: monitor={MonitorId:x} code={code}"
+                        : $"detach surface failed: unit={UnitId:x} kind={OutputKind} code={code}");
+            }
         }
         catch (Exception ex)
         {

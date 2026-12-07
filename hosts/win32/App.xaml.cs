@@ -34,6 +34,12 @@ public partial class App : Application
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         Loc.Apply(AppPrefs.Current.Language);
         ThemeService.Apply(AppPrefs.Current.Theme);
+        // What a failed window load needs to be diagnosable: which theme the resources
+        // were resolved against, and which theme dictionaries this build carries.
+        HostLog.Write(
+            "INFO",
+            $"start {ThemeService.Describe()} version={HostVersion.Display}"
+                + $" dir={AppContext.BaseDirectory} xaml={XamlPayloadStatus()}");
         _uiSettings.ColorValuesChanged += (_, _) => Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(() =>
         {
             if (AppPrefs.Current.Theme == AppThemeMode.System)
@@ -71,7 +77,9 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            HostLog.WriteCrash(ex);
+            HostLog.WriteCrash(ex, "startup");
+            if (ex is Microsoft.UI.Xaml.Markup.XamlParseException)
+                LogXamlFailure();
             // A startup failure must never look like a crash. The operator gets the
             // reason, what to do about it, and where the log is, and the process exits
             // with a code that says it failed.
@@ -82,6 +90,35 @@ public partial class App : Application
                 HostMessageIcon.Error);
             Exit();
         }
+    }
+
+    /// <summary>
+    /// A window that fails to load keeps its reason in the theme it resolved against, not
+    /// in the exception: record which theme and which dictionaries this build had.
+    /// </summary>
+    private static void LogXamlFailure()
+    {
+        try
+        {
+            HostLog.Write("ERROR", $"xaml load failed: {ThemeService.Describe()}");
+        }
+        catch (Exception ex)
+        {
+            HostLog.WriteException(ex);
+        }
+    }
+
+    /// <summary>
+    /// The window is compiled XAML read from the install folder, so a partial or mixed
+    /// install is a startup failure with no other symptom. Name the files it needs.
+    /// </summary>
+    private static string XamlPayloadStatus()
+    {
+        string[] needed = ["Eiviz.Host.pri", "App.xbf", "MainWindow.xbf", Path.Combine("Themes", "Theme.xbf")];
+        var missing = needed
+            .Where(name => !File.Exists(Path.Combine(AppContext.BaseDirectory, name)))
+            .ToArray();
+        return missing.Length == 0 ? "ok" : $"missing:{string.Join(',', missing)}";
     }
 
     private async Task<bool> TryLoadStartupSessionAsync(string[] args)
@@ -591,7 +628,7 @@ public partial class App : Application
 
     private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
-        HostLog.WriteCrash(e.Exception);
+        HostLog.WriteCrash(e.Exception, "dispatcher");
         // A failed startup leaves no usable session, so only a running switcher keeps going.
         if (!_started)
             return;

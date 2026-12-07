@@ -14,14 +14,24 @@ internal static class ThemeLookup
 
     public static object? Resource(string key)
     {
-        var resources = Application.Current.Resources;
-        var themeKey = ThemeService.IsDark ? "Dark" : "Light";
-        if (resources.ThemeDictionaries.TryGetValue(themeKey, out var dictionary)
-            && dictionary is ResourceDictionary theme
+        // The theme dictionaries belong to the merged Theme.xaml, not to
+        // Application.Resources, so ask for the theme WinUI will resolve first.
+        if (ThemeService.MergedThemeDictionary(key) is ResourceDictionary theme
             && theme.TryGetValue(key, out var themed))
         {
             return themed;
         }
-        return resources.TryGetValue(key, out var value) ? value : null;
+        // The same fallback WinUI applies to {ThemeResource}: a theme without an entry of
+        // its own takes the Default one.
+        foreach (var dictionary in Application.Current.Resources.MergedDictionaries)
+        {
+            if (dictionary.ThemeDictionaries.TryGetValue("Default", out var fallback)
+                && fallback is ResourceDictionary defaults
+                && defaults.TryGetValue(key, out var defaulted))
+            {
+                return defaulted;
+            }
+        }
+        return Application.Current.Resources.TryGetValue(key, out var value) ? value : null;
     }
 }

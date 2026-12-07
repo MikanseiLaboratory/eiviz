@@ -58,6 +58,27 @@
     <Error Text="eiviz_remote.dll was not copied to the publish directory." Condition="!Exists('$(PublishDir)eiviz_remote.dll')" />
   </Target>
 
+  <!--
+    The XAML compiler writes the compiled pages (*.xbf) and the app's resource index
+    (<AssemblyName>.pri) next to the assemblies, but Publish does not carry them: the
+    installed app then has an Eiviz.Host.exe and every runtime dll, and no page to load,
+    so it dies in MainWindow.InitializeComponent with "XAML parsing failed." while the
+    same build run from bin\ works. Publish is the only configuration the installer
+    ships, so it has to carry the payload.
+  -->
+  <Target Name="PublishXamlPayload" AfterTargets="Publish">
+    <ItemGroup>
+      <_CompiledXaml Include="$(OutDir)**\*.xbf" />
+      <_CompiledXamlPri Include="$(OutDir)$(TargetName).pri" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_CompiledXaml)"
+          DestinationFiles="@(_CompiledXaml->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_CompiledXamlPri)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Error Text="No compiled XAML was published; the installed app cannot load its windows."
+           Condition="!Exists('$(PublishDir)$(TargetName).pri') or !Exists('$(PublishDir)MainWindow.xbf')" />
+  </Target>
+
   <ItemGroup>
     <Content Include="..\..\THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\NOTICE" Link="NOTICE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

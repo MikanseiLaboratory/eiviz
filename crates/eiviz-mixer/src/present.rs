@@ -132,6 +132,13 @@ impl Presenters {
             Some(prepared) => presenter_from_prepared(device, prepared, surface)?,
             None => create_presenter(device, surface, width, height)?,
         };
+        // A host that released a surface and then re-attached it to the same handle
+        // arrives here with a presenter still registered for that key. Replace it, do
+        // not drop it: the swapchain it holds has to be torn down before the new one
+        // presents, exactly as `detach` followed by `attach` would have done.
+        if let Some(mut stale) = self.by_key.remove(&(unit_id, kind, surface)) {
+            stale.teardown();
+        }
         self.by_key.insert((unit_id, kind, surface), presenter);
         Ok(())
     }
