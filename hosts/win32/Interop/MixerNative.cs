@@ -227,6 +227,12 @@ internal static partial class MixerNative
     [LibraryImport(LibraryName, EntryPoint = "mixer_unit_resize_native")]
     internal static partial int ResizeNative(ulong unitId, uint kind, uint nativeKind, nint handle, uint width, uint height);
 
+    /// <summary>
+    /// Detach is teardown, not work, so it returns 0 when the surface is gone: a surface
+    /// the mixer never attached and a mixer that has already been destroyed both succeed.
+    /// Teardown runs from window-close and view-unload handlers, where there is nowhere
+    /// for an error to go; a surface kind this OS cannot use is still an argument error.
+    /// </summary>
     [LibraryImport(LibraryName, EntryPoint = "mixer_unit_detach_native")]
     internal static partial int DetachNative(ulong unitId, uint kind, uint nativeKind, nint handle);
 
@@ -236,6 +242,7 @@ internal static partial class MixerNative
     [LibraryImport(LibraryName, EntryPoint = "mixer_resize_monitor")]
     internal static partial int ResizeMonitor(ulong monitorId, uint width, uint height);
 
+    /// <summary>Same contract as <see cref="DetachNative"/>.</summary>
     [LibraryImport(LibraryName, EntryPoint = "mixer_detach_monitor")]
     internal static partial int DetachMonitor(ulong monitorId);
 

@@ -184,6 +184,21 @@ jobs:
           if (-not (Test-Path "${{ github.workspace }}\publish\win-x64\Eiviz.Remote.exe")) {
             throw "Published output is missing Eiviz.Remote.exe"
           }
+          # Each WinUI executable resolves its compiled pages through its own resource
+          # index, so Remote needs Eiviz.Remote.pri beside its exe. The pages themselves
+          # are compiled from the same .xaml sources as the host's, so one set serves both:
+          # assert that rather than shipping two that can drift.
+          Copy-Item "${{ github.workspace }}\publish\win-x64-remote\Eiviz.Remote.pri" "${{ github.workspace }}\publish\win-x64\"
+          $hostRoot = "${{ github.workspace }}\publish\win-x64"
+          $remoteRoot = "${{ github.workspace }}\publish\win-x64-remote"
+          foreach ($file in Get-ChildItem $remoteRoot -Recurse -Filter *.xbf) {
+            $relative = $file.FullName.Substring($remoteRoot.Length + 1)
+            $hostFile = Join-Path $hostRoot $relative
+            if (-not (Test-Path $hostFile) -or
+                (Get-FileHash $file.FullName).Hash -ne (Get-FileHash $hostFile).Hash) {
+              throw "Remote and host compiled pages differ ($relative); they share the XAML sources"
+            }
+          }
           if (-not (Test-Path "${{ github.workspace }}\publish\win-x64\eiviz_mixer.dll")) {
             throw "Published output is missing eiviz_mixer.dll"
           }

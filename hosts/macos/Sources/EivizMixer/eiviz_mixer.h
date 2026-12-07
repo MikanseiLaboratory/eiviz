@@ -508,9 +508,14 @@ int32_t mixer_define_mix_input(uint64_t id, uint64_t target_id, uint32_t source_
 int32_t mixer_generator_set_tone(uint64_t id, float hz, float level_dbfs);
 int32_t mixer_unit_attach_native(uint64_t unit_id, uint32_t kind, uint32_t native_kind, intptr_t handle, uint32_t width, uint32_t height);
 int32_t mixer_unit_resize_native(uint64_t unit_id, uint32_t kind, uint32_t native_kind, intptr_t handle, uint32_t width, uint32_t height);
+/* Detach is teardown, so it always reports the surface as gone: a surface the mixer
+   never attached, and a mixer that has already been destroyed, both return EIVIZ_OK.
+   Hosts call this from window-close and view-teardown code, where there is nowhere
+   for an error to go. A surface kind this OS cannot use is still an argument error. */
 int32_t mixer_unit_detach_native(uint64_t unit_id, uint32_t kind, uint32_t native_kind, intptr_t handle);
 int32_t mixer_attach_monitor_native(uint64_t monitor_id, uint64_t source_id, uint32_t native_kind, intptr_t handle, uint32_t width, uint32_t height);
 int32_t mixer_resize_monitor(uint64_t monitor_id, uint32_t width, uint32_t height);
+/* Same contract as mixer_unit_detach_native. */
 int32_t mixer_detach_monitor(uint64_t monitor_id);
 int32_t mixer_monitor_set_source(uint64_t monitor_id, uint64_t source_id);
 int32_t mixer_unit_set_state(uint64_t unit_id, const EivizUnitState *state);

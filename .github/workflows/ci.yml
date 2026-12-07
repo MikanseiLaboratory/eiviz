@@ -127,6 +127,19 @@ jobs:
       - name: Build host
         run: dotnet build eiviz.slnx -c Release
 
+      - name: Check the published app carries its compiled XAML
+        # The installer ships this publish output, not bin\. Publish used to leave the
+        # compiled pages behind, so every installed WinUI build died in MainWindow with
+        # "XAML parsing failed." while the same build run from bin\ worked. Nothing in CI
+        # looked at the artifact the installer ships, so it went out that way twice.
+        run: |
+          dotnet publish hosts\win32\Eiviz.Host.csproj -c Release -r win-x64 --self-contained true -o publish\ci-check
+          foreach ($name in @("Eiviz.Host.pri", "App.xbf", "MainWindow.xbf", "Themes\Theme.xbf")) {
+            if (-not (Test-Path (Join-Path "publish\ci-check" $name))) {
+              throw "Published output is missing $name; the installed app cannot load its windows"
+            }
+          }
+
   # The replay integration tests are not run here. They load a Pro module, which is
   # process-wide and permanent, so they only compile under debug_assertions; on a
   # shared runner they repeatedly exhaust their frame budgets (one waited 303 s on a
@@ -313,6 +326,12 @@ jobs:
         # The macOS header and the Windows P/Invoke declarations are hand-written.
         # A rename or a new export must not compile in Rust while being invisible to a host.
         run: python3 scripts/check-abi.py
+
+      - name: Check the Windows theme dictionaries
+        # WinUI resolves {ThemeResource} against the dictionary for the active theme. A key
+        # that dictionary lacks is not a missing colour: the window fails to load, which
+        # reaches the operator as a startup crash with nothing in the log to say why.
+        run: python3 scripts/check-theme-dictionaries.py
 
       - name: Check every crate is rustfmt-clean
         # rustfmt is a single tool with a single answer, so it is asked once for the whole
