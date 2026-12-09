@@ -1,45 +1,59 @@
-using System.Windows;
+using Microsoft.UI.Xaml;
+using Eiviz.Host.I18n;
 
 namespace Eiviz.Host.Dialogs;
 
-public partial class ConnectWindow : Window
+public sealed partial class ConnectWindow : Window, IModalDialog
 {
-    public ConnectWindow(string url, string token)
+    public ConnectWindow(Window? owner, string url, string token)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 560, 280);
+        HostWindows.SetResizeMode(this, resizable: false);
+        HostWindows.CenterOnOwner(this, owner);
+        // WINUI: Window.Title is not a bindable XAML target, so the localized title is set once.
+        Title = Loc.T("connect.title");
         var (host, port) = RemoteEndpoint.Split(url);
         HostBox.Text = host;
         PortBox.Text = port.ToString();
         TokenBox.Password = token ?? "";
-        Loaded += (_, _) =>
+        // WINUI: Window has no Loaded event; the field's own Loaded is the first point to focus it.
+        HostBox.Loaded += (_, _) =>
         {
-            HostBox.Focus();
+            HostBox.Focus(FocusState.Programmatic);
             HostBox.SelectAll();
         };
     }
 
     public string Url { get; private set; } = "";
     public string Token => TokenBox.Password;
+    public bool? Result { get; set; }
 
     private void Ok_Click(object sender, RoutedEventArgs e)
     {
         if (!RemoteEndpoint.TryCompose(HostBox.Text, PortBox.Text, out var url))
             return;
         Url = url;
-        DialogResult = true;
+        Result = true;
+        Close();
     }
 
-    public static bool TryPrompt(Window owner, string url, string token, out string nextUrl, out string nextToken)
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>
+    /// WPF returned through <c>out</c> parameters on a blocking <c>ShowDialog</c>; the WinUI
+    /// dialog is awaited, so the same three values come back as a tuple.
+    /// </summary>
+    public static async Task<(bool Ok, string Url, string Token)> TryPromptAsync(
+        Window? owner,
+        string url,
+        string token)
     {
-        var dialog = new ConnectWindow(url, token) { Owner = owner };
-        if (dialog.ShowDialog() == true)
-        {
-            nextUrl = dialog.Url;
-            nextToken = dialog.Token;
-            return !string.IsNullOrWhiteSpace(nextUrl);
-        }
-        nextUrl = "";
-        nextToken = "";
-        return false;
+        var dialog = new ConnectWindow(owner, url, token);
+        if (await ModalHost.ShowAsync(owner, dialog) != true)
+            return (false, "", "");
+        return (!string.IsNullOrWhiteSpace(dialog.Url), dialog.Url, dialog.Token);
     }
 }

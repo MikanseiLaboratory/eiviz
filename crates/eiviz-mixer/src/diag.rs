@@ -29,13 +29,6 @@ pub fn init() {
     });
 }
 
-/// True roughly once every `n` calls, for logs that must reach the file but not every frame.
-pub fn every(n: u64) -> bool {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    COUNTER.fetch_add(1, Ordering::Relaxed) % n == 0
-}
-
 pub fn info(message: &str) {
     init();
     write("INFO", message);
@@ -285,6 +278,69 @@ fn write_crash(message: &str) {
     }
 }
 
+/// `EXCEPTION_RECORD` as Win32 lays it out. Only the fields the log line needs are
+/// read, but the offsets are fixed by the OS, so the rest stays listed.
+#[cfg(windows)]
+#[repr(C)]
+#[allow(dead_code)]
+struct ExceptionRecord {
+    code: u32,
+    flags: u32,
+    record: *mut core::ffi::c_void,
+    address: *mut core::ffi::c_void,
+    number_parameters: u32,
+    information: [usize; 15],
+}
+
+#[cfg(windows)]
+#[repr(C)]
+#[allow(dead_code)]
+struct ExceptionPointers {
+    record: *mut ExceptionRecord,
+    context: *mut core::ffi::c_void,
+}
+
+/// The faults an operator can tell apart without a debugger. Everything else keeps its
+/// hex code, which is still enough to search for.
+#[cfg(windows)]
+fn exception_kind(code: u32) -> &'static str {
+    match code {
+        0xC000_0005 => "access violation",
+        0xC000_001D => "illegal instruction",
+        0xC000_008C => "array bounds exceeded",
+        0xC000_0094 => "integer divide by zero",
+        0xC000_00FD | 0xC000_0409 => "stack overflow",
+        0xC000_0135 => "privileged instruction",
+        0xE043_4352 => "CLR exception",
+        0xE06D_7363 => "C++ exception",
+        _ => "fault",
+    }
+}
+
+/// Names the crash in the log. The code and the faulting address are what separate a
+/// driver fault from our own bad pointer, and the old line said neither, so every
+/// native crash read the same: "native unhandled exception".
+#[cfg(windows)]
+unsafe fn describe_unhandled_exception(info: *mut core::ffi::c_void) -> String {
+    const UNKNOWN: &str = "native unhandled exception";
+    if info.is_null() {
+        return UNKNOWN.to_string();
+    }
+    // SAFETY: the filter is handed EXCEPTION_POINTERS* for the duration of the call.
+    let record = unsafe { (*(info as *const ExceptionPointers)).record };
+    if record.is_null() {
+        return UNKNOWN.to_string();
+    }
+    // SAFETY: the record belongs to the same EXCEPTION_POINTERS, which is still live.
+    let code = unsafe { (*record).code };
+    // SAFETY: as above.
+    let address = unsafe { (*record).address } as usize;
+    format!(
+        "{UNKNOWN} code=0x{code:08X} ({}) address=0x{address:x}",
+        exception_kind(code)
+    )
+}
+
 #[cfg(windows)]
 fn install_unhandled_exception_filter() {
     unsafe extern "system" {
@@ -298,8 +354,9 @@ fn install_unhandled_exception_filter() {
 }
 
 #[cfg(windows)]
-unsafe extern "system" fn on_unhandled_exception(_info: *mut core::ffi::c_void) -> i32 {
-    write_crash("native unhandled exception");
+unsafe extern "system" fn on_unhandled_exception(info: *mut core::ffi::c_void) -> i32 {
+    // SAFETY: EXCEPTION_POINTERS* is valid only inside this call, which is where it is read.
+    write_crash(&unsafe { describe_unhandled_exception(info) });
     0
 }
 
@@ -413,5 +470,39 @@ mod tests {
     #[test]
     fn a_broken_stderr_does_not_panic() {
         write_stderr_to(BrokenStderr, "diag init\n");
+    }
+
+    /// A crash line has to say which fault it was. Everything that is not a known code
+    /// keeps the hex so it can still be searched for, and a missing record still logs.
+    #[cfg(windows)]
+    #[test]
+    fn describes_a_native_fault_by_code_and_address() {
+        let mut record = ExceptionRecord {
+            code: 0xC000_0005,
+            flags: 0,
+            record: std::ptr::null_mut(),
+            address: 0x1234 as *mut core::ffi::c_void,
+            number_parameters: 0,
+            information: [0; 15],
+        };
+        let mut pointers = ExceptionPointers {
+            record: &mut record,
+            context: std::ptr::null_mut(),
+        };
+        let info = &mut pointers as *mut ExceptionPointers as *mut core::ffi::c_void;
+        // SAFETY: `info` points at a live EXCEPTION_POINTERS built just above.
+        let described = unsafe { describe_unhandled_exception(info) };
+        assert_eq!(
+            described,
+            "native unhandled exception code=0xC0000005 (access violation) address=0x1234"
+        );
+
+        assert_eq!(exception_kind(0xC000_00FD), "stack overflow");
+        assert_eq!(exception_kind(0xDEAD_BEEF), "fault");
+        // SAFETY: a null info pointer is what the filter gets when the OS has no record.
+        assert_eq!(
+            unsafe { describe_unhandled_exception(std::ptr::null_mut()) },
+            "native unhandled exception"
+        );
     }
 }

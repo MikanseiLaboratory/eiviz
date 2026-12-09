@@ -1,6 +1,7 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 
@@ -73,22 +74,23 @@ internal static class PlanGate
 
     public static Border HoverDisabled(FrameworkElement choice, string key, bool fade = false)
     {
-        choice.IsEnabled = false;
+        if (choice is Control control)
+            control.IsEnabled = false;
         if (fade)
             choice.Opacity = 0.45;
-        return new Border
+        var border = new Border
         {
-            Background = Brushes.Transparent,
+            Background = new SolidColorBrush(Colors.Transparent),
             Child = choice,
-            ToolTip = Loc.T(key),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
+        ToolTipService.SetToolTip(border, Loc.T(key));
+        return border;
     }
 
     public static void BlockComboItem(ComboBoxItem item, string key)
     {
-        item.ToolTip = Loc.T(key);
-        ToolTipService.SetShowOnDisabled(item, true);
+        ToolTipService.SetToolTip(item, Loc.T(key));
         item.IsEnabled = false;
     }
 

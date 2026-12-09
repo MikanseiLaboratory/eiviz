@@ -1,11 +1,17 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Shapes;
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using CommunityToolkit.WinUI.Controls;
+using Windows.System;
 using Eiviz.Host;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
+using Color = Windows.UI.Color;
+using Point = Windows.Foundation.Point;
 
 namespace Eiviz.Host.Dialogs;
 
@@ -13,6 +19,7 @@ public partial class OverlayWindow : Window
 {
     // The live document: App.ReplaceDocument swaps the Session object whenever the mixer reports a change, so a window that keeps the instance it was opened with writes its edits back into an outdated copy.
     private Session _session => ((App)Application.Current).Session;
+    private readonly Window? _owner;
     private MixingUnitEntry _unit;
     private OverlaySlot? _selected;
     private bool _dragging;
@@ -28,13 +35,20 @@ public partial class OverlayWindow : Window
     private float? _snapX;
     private float? _snapY;
     private bool _suppress;
+    private bool _loaded;
     private DateTime _lastGpuPush;
 
-    public OverlayWindow(Session session, MixingUnitEntry unit)
+    public OverlayWindow(Session session, MixingUnitEntry unit, Window? owner)
     {
         InitializeComponent();
+        _owner = owner;
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 1400, 720);
+        HostWindows.CenterOnOwner(this, owner);
+        PreviewHost.OwnerWindow = this;
         LayoutSnapButton.Content = "🧲";
-        LayoutSnapButton.ToolTip = $"{Loc.T("editor.layoutSnap")}\n{Loc.T("editor.layoutSnapHelp")}";
+        ToolTipService.SetToolTip(LayoutSnapButton, $"{Loc.T("editor.layoutSnap")}\n{Loc.T("editor.layoutSnapHelp")}");
 
         _unit = unit;
         AddKindBox.SelectedIndex = 0;
@@ -44,11 +58,13 @@ public partial class OverlayWindow : Window
         PreviewAspect.RatioHeight = unit.Height;
         WireCanvas.Width = unit.Width;
         WireCanvas.Height = unit.Height;
+        ClipWireCanvas();
         WireLabel.Text = $"Wireframe ({unit.Width}x{unit.Height})";
         if (!App.IsRemote)
             PreviewHost.RetargetUnit(unit.Id, MixerNative.OutputProgram);
-        Loaded += (_, _) =>
+        RootGrid.Loaded += (_, _) =>
         {
+            _loaded = true;
             _session.Overlays.Sort((a, b) => b.Z.CompareTo(a.Z));
             NormalizeOrder();
             RefreshList();
@@ -68,6 +84,7 @@ public partial class OverlayWindow : Window
         PreviewAspect.RatioHeight = unit.Height;
         WireCanvas.Width = unit.Width;
         WireCanvas.Height = unit.Height;
+        ClipWireCanvas();
         WireLabel.Text = $"Wireframe ({unit.Width}x{unit.Height})";
         if (!App.IsRemote)
             PreviewHost.RetargetUnit(unit.Id, MixerNative.OutputProgram);
@@ -77,6 +94,14 @@ public partial class OverlayWindow : Window
 
     private float WidthPx => _unit.Width;
     private float HeightPx => _unit.Height;
+
+    // WINUI: WinUI has no ClipToBounds, so the wireframe canvas clips its children with a
+    // rectangle of its own size, as the WPF canvas did.
+    private void ClipWireCanvas() =>
+        WireCanvas.Clip = new RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(0, 0, WireCanvas.Width, WireCanvas.Height)
+        };
 
     private void AttachDrags()
     {
@@ -119,7 +144,7 @@ public partial class OverlayWindow : Window
         EnsureLive();
         if (Application.Current is App { Backend.IsRemote: true } && _selected is not null)
         {
-            if (Owner is MainWindow remote)
+            if (_owner is MainWindow remote)
                 remote.RemoteMutate(MutationJson.UpsertOverlay(_selected), Loc.T("chrome.overlay"), reloadDocument: false);
         }
         else
@@ -127,7 +152,7 @@ public partial class OverlayWindow : Window
             foreach (var unit in _session.Units)
                 MixerApply.PushOverlays(_session, unit);
         }
-        if (Owner is MainWindow main)
+        if (_owner is MainWindow main)
             main.RebuildOverlayToggles();
     }
 
@@ -187,8 +212,7 @@ public partial class OverlayWindow : Window
             Width = 26,
             Height = 22,
             Padding = new Thickness(0),
-            Tag = slot,
-            ToolTip = "Audio Follow"
+            Tag = slot
         };
         var lockBtn = new Button
         {
@@ -197,9 +221,11 @@ public partial class OverlayWindow : Window
             Height = 22,
             Padding = new Thickness(0),
             Margin = new Thickness(4, 0, 0, 0),
-            Tag = slot,
-            ToolTip = "Lock"
+            Tag = slot
         };
+        // WINUI: WinUI exposes the tool tip through ToolTipService.
+        ToolTipService.SetToolTip(audio, "Audio Follow");
+        ToolTipService.SetToolTip(lockBtn, "Lock");
         OnOffLook.Apply(audio, slot.AudioFollow);
         OnOffLook.Apply(lockBtn, slot.Locked);
         audio.Click += SlotAudio_Click;
@@ -212,7 +238,7 @@ public partial class OverlayWindow : Window
             Margin = new Thickness(8, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = OnAir(slot) ? Brushes.White : new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88))
+            Foreground = OnAir(slot) ? new SolidColorBrush(Colors.White) : new SolidColorBrush(Color.FromArgb(255, 0x88, 0x88, 0x88))
         };
         var row = new DockPanel { Tag = slot, LastChildFill = true };
         row.Children.Add(audio);
@@ -226,28 +252,30 @@ public partial class OverlayWindow : Window
         WireCanvas.Children.Clear();
         var hues = new[]
         {
-            Color.FromRgb(0xE8, 0x77, 0x22),
-            Color.FromRgb(0x42, 0xA5, 0xF5),
-            Color.FromRgb(0x66, 0xBB, 0x6A),
-            Color.FromRgb(0xAB, 0x47, 0xBC),
-            Color.FromRgb(0xEF, 0x53, 0x50)
+            Color.FromArgb(255, 0xE8, 0x77, 0x22),
+            Color.FromArgb(255, 0x42, 0xA5, 0xF5),
+            Color.FromArgb(255, 0x66, 0xBB, 0x6A),
+            Color.FromArgb(255, 0xAB, 0x47, 0xBC),
+            Color.FromArgb(255, 0xEF, 0x53, 0x50)
         };
         for (var i = _session.Overlays.Count - 1; i >= 0; i--)
         {
             var slot = _session.Overlays[i];
             var color = hues[i % hues.Length];
             if (!OnAir(slot))
-                color = Color.FromRgb(0x55, 0x55, 0x55);
+                color = Color.FromArgb(255, 0x55, 0x55, 0x55);
             var rect = new Rectangle
             {
                 Width = Math.Max(8, slot.Width * WireCanvas.Width),
                 Height = Math.Max(8, slot.Height * WireCanvas.Height),
                 Stroke = new SolidColorBrush(color),
                 StrokeThickness = ReferenceEquals(slot, _selected) ? 4 : 2,
-                StrokeDashArray = OnAir(slot) ? null : new DoubleCollection { 4, 3 },
                 Fill = new SolidColorBrush(Color.FromArgb(OnAir(slot) ? (byte)40 : (byte)20, color.R, color.G, color.B)),
                 Tag = slot
             };
+            // WINUI: a null dash array is not a solid stroke in WinUI; leave the property unset.
+            if (!OnAir(slot))
+                rect.StrokeDashArray = new DoubleCollection { 4, 3 };
             Canvas.SetLeft(rect, slot.X * WireCanvas.Width);
             Canvas.SetTop(rect, slot.Y * WireCanvas.Height);
             WireCanvas.Children.Add(rect);
@@ -264,7 +292,7 @@ public partial class OverlayWindow : Window
                     Stroke = new SolidColorBrush(color),
                     StrokeThickness = 1,
                     StrokeDashArray = new DoubleCollection { 3, 2 },
-                    Fill = Brushes.Transparent,
+                    Fill = new SolidColorBrush(Colors.Transparent),
                     IsHitTestVisible = false
                 };
                 Canvas.SetLeft(crop, Canvas.GetLeft(rect) + rect.Width * cropX);
@@ -274,7 +302,7 @@ public partial class OverlayWindow : Window
             var label = new TextBlock
             {
                 Text = (i + 1).ToString(),
-                Foreground = Brushes.White,
+                Foreground = new SolidColorBrush(Colors.White),
                 FontWeight = FontWeights.Bold,
                 FontSize = 28,
                 IsHitTestVisible = false
@@ -396,7 +424,7 @@ public partial class OverlayWindow : Window
         _selected = _session.Overlays.FirstOrDefault();
         NormalizeOrder();
         RefreshList();
-        if (Application.Current is App { Backend.IsRemote: true } && Owner is MainWindow remote)
+        if (Application.Current is App { Backend.IsRemote: true } && _owner is MainWindow remote)
             remote.RemoteMutate(MutationJson.DeleteOverlay(removed.Id), Loc.T("chrome.overlay"), reloadDocument: false);
         else
             Push();
@@ -442,7 +470,6 @@ public partial class OverlayWindow : Window
         _selected = slot;
         RefreshList();
         Push();
-        e.Handled = true;
     }
 
     private void Link_Click(object sender, RoutedEventArgs e)
@@ -454,7 +481,7 @@ public partial class OverlayWindow : Window
 
     private void AddKind_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded)
+        if (!_loaded)
             return;
         FillAddSources();
     }
@@ -497,7 +524,6 @@ public partial class OverlayWindow : Window
         slot.Locked = !slot.Locked;
         _selected = slot;
         RefreshList();
-        e.Handled = true;
     }
 
     private void Reset_Click(object sender, RoutedEventArgs e)
@@ -630,19 +656,25 @@ public partial class OverlayWindow : Window
         }
     }
 
-    private void WireCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void WireCanvas_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        var pos = e.GetPosition(WireCanvas);
+        // WINUI: PointerPressed also reports the right button; the WPF handler was
+        // left-button only and the context menu is handled by RightTapped.
+        var point = e.GetCurrentPoint(WireCanvas);
+        if (!point.Properties.IsLeftButtonPressed)
+            return;
+        var pos = point.Position;
         _last = pos;
         _snapX = null;
         _snapY = null;
-        if (e.OriginalSource is Rectangle { Tag: "handle" } && _selected is { Locked: false }
-            && !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+        // WINUI: Keyboard.Modifiers is gone; the pointer event carries the modifiers.
+        var alt = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Menu);
+        if (e.OriginalSource is Rectangle { Tag: "handle" } && _selected is { Locked: false } && !alt)
         {
             _resizing = true;
             _dragging = false;
             _cropping = false;
-            WireCanvas.CaptureMouse();
+            WireCanvas.CapturePointer(e.Pointer);
             return;
         }
         var hit = HitSlot(pos);
@@ -650,18 +682,17 @@ public partial class OverlayWindow : Window
         _cropping = false;
         _resizing = false;
         _dragging = false;
-        if (hit is { Locked: false } && Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)
-            && TryBeginCrop(hit, pos))
+        if (hit is { Locked: false } && alt && TryBeginCrop(hit, pos))
         {
             _cropping = true;
-            WireCanvas.CaptureMouse();
+            WireCanvas.CapturePointer(e.Pointer);
         }
         else if (hit is { Locked: false })
         {
             _dragging = true;
             _grabX = (float)(pos.X / WireCanvas.Width) - hit.X;
             _grabY = (float)(pos.Y / WireCanvas.Height) - hit.Y;
-            WireCanvas.CaptureMouse();
+            WireCanvas.CapturePointer(e.Pointer);
         }
         DrawWireframe();
         FillFields();
@@ -696,11 +727,12 @@ public partial class OverlayWindow : Window
         return hits.OrderByDescending(item => item.Z).First();
     }
 
-    private void WireCanvas_MouseMove(object sender, MouseEventArgs e)
+    private void WireCanvas_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (_selected is null || (!_dragging && !_resizing && !_cropping) || e.LeftButton != MouseButtonState.Pressed)
+        var point = e.GetCurrentPoint(WireCanvas);
+        if (_selected is null || (!_dragging && !_resizing && !_cropping) || !point.Properties.IsLeftButtonPressed)
             return;
-        var pos = e.GetPosition(WireCanvas);
+        var pos = point.Position;
         var dx = (float)((pos.X - _last.X) / WireCanvas.Width);
         var dy = (float)((pos.Y - _last.Y) / WireCanvas.Height);
         _last = pos;
@@ -790,7 +822,7 @@ public partial class OverlayWindow : Window
         _selected.Height = height;
     }
 
-    private void WireCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private void WireCanvas_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
         if (_dragging || _resizing || _cropping)
             Push();
@@ -799,10 +831,10 @@ public partial class OverlayWindow : Window
         _cropping = false;
         _snapX = null;
         _snapY = null;
-        WireCanvas.ReleaseMouseCapture();
+        WireCanvas.ReleasePointerCapture(e.Pointer);
     }
 
-    private void WireCanvas_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    private void WireCanvas_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         var pos = e.GetPosition(WireCanvas);
         var hit = HitSlot(pos);
@@ -810,16 +842,15 @@ public partial class OverlayWindow : Window
             return;
         _selected = hit;
         RefreshList();
-        var menu = new ContextMenu();
-        var fit = new MenuItem
+        var menu = new MenuFlyout();
+        var fit = new MenuFlyoutItem
         {
-            Header = Loc.T("scene.fitToScreen"),
+            Text = Loc.T("scene.fitToScreen"),
             IsEnabled = !hit.Locked
         };
         fit.Click += (_, _) => FitSlotToScreen(hit);
         menu.Items.Add(fit);
-        menu.PlacementTarget = WireCanvas;
-        menu.IsOpen = true;
+        menu.ShowAt(WireCanvas, pos);
         e.Handled = true;
     }
 

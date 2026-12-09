@@ -1,17 +1,24 @@
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Shapes;
-using System.Windows.Threading;
+using Microsoft.UI.Input;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.Foundation;
+using Windows.System;
+using Windows.UI;
+using Windows.UI.Core;
+using CommunityToolkit.WinUI.Controls;
 using Eiviz.Host;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 
 namespace Eiviz.Host.Dialogs;
 
-public partial class SceneEditorWindow : Window
+public partial class SceneEditorWindow : Window, IModalDialog
 {
     private readonly SceneEntry _scene;
     // The live document: App.ReplaceDocument swaps the Session object whenever the mixer reports a change, so a window that keeps the instance it was opened with writes its edits back into an outdated copy.
@@ -63,19 +70,27 @@ public partial class SceneEditorWindow : Window
         public required List<SceneSequence> Sequences { get; init; }
     }
 
+    public bool? Result { get; set; }
+
     public SceneEditorWindow(SceneEntry scene, Session session, uint width, uint height, ulong monitorId)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetClientSize(this, 1480, 800);
+        // WINUI: WindowStartupLocation="CenterOwner" has no equivalent; the opener is the main window.
+        HostWindows.CenterOnOwner(this, (Application.Current as App)?.MainWindow);
+        // WINUI: the Vulkan child HWND is parented to the window, so the surface needs it up front.
+        PreviewHost.OwnerWindow = this;
         LayoutSnapButton.Content = "🧲";
-        LayoutSnapButton.ToolTip = $"{Loc.T("editor.layoutSnap")}\n{Loc.T("editor.layoutSnapHelp")}";
-        ViewOutButton.ToolTip = Loc.T("editor.viewZoomHelp");
-        ViewInButton.ToolTip = Loc.T("editor.viewZoomHelp");
+        ToolTipService.SetToolTip(LayoutSnapButton, $"{Loc.T("editor.layoutSnap")}\n{Loc.T("editor.layoutSnapHelp")}");
+        ToolTipService.SetToolTip(ViewOutButton, Loc.T("editor.viewZoomHelp"));
+        ToolTipService.SetToolTip(ViewInButton, Loc.T("editor.viewZoomHelp"));
         LiveButton.Content = Loc.T("editor.live");
-        LiveButton.ToolTip = Loc.T("editor.liveHelp");
+        ToolTipService.SetToolTip(LiveButton, Loc.T("editor.liveHelp"));
         if (App.IsRemote)
             LiveButton.IsEnabled = false;
         CameraLabel.Text = Loc.T("scene.camera");
-        CameraLabel.ToolTip = Loc.T("scene.cameraEditHelp");
+        ToolTipService.SetToolTip(CameraLabel, Loc.T("scene.cameraEditHelp"));
         CamZoomLabel.Text = Loc.T("scene.cameraZoom");
         CameraResetButton.Content = Loc.T("scene.cameraReset");
         _scene = scene;
@@ -95,7 +110,8 @@ public partial class SceneEditorWindow : Window
             InputPick.SelectedIndex = 0;
         PreviewAspect.RatioWidth = width;
         PreviewAspect.RatioHeight = height;
-        Loaded += (_, _) =>
+        // WINUI: Window.Loaded does not exist; the root grid's Loaded fires once the window is up.
+        Root.Loaded += (_, _) =>
         {
             FillPresets();
             _scene.Layers.Sort((a, b) => b.Z.CompareTo(a.Z));
@@ -107,11 +123,12 @@ public partial class SceneEditorWindow : Window
             ListReorder.Attach(LayerList, MoveLayer);
             if (!App.IsRemote)
             {
-                Dispatcher.BeginInvoke(
-                    () => PreviewHost.RetargetMonitor(monitorId, scene.GpuId),
-                    DispatcherPriority.Loaded);
+                DispatcherQueue.TryEnqueue(
+                    () => PreviewHost.RetargetMonitor(monitorId, scene.GpuId));
             }
         };
+        // WINUI: Window has no overridable OnClosed; the Closed event runs the same cleanup.
+        Closed += (_, _) => OnClosedCore();
     }
 
     private void AttachDrags()
@@ -210,9 +227,9 @@ public partial class SceneEditorWindow : Window
             Width = 26,
             Height = 22,
             Padding = new Thickness(0),
-            Tag = layer,
-            ToolTip = "Hide"
+            Tag = layer
         };
+        ToolTipService.SetToolTip(hide, "Hide");
         var lockBtn = new Button
         {
             Content = layer.Locked ? "🔒" : "🔓",
@@ -220,9 +237,9 @@ public partial class SceneEditorWindow : Window
             Height = 22,
             Padding = new Thickness(0),
             Margin = new Thickness(4, 0, 0, 0),
-            Tag = layer,
-            ToolTip = "Lock"
+            Tag = layer
         };
+        ToolTipService.SetToolTip(lockBtn, "Lock");
         var audio = new Button
         {
             Content = layer.AudioFollow ? "🔊" : "🔇",
@@ -230,9 +247,9 @@ public partial class SceneEditorWindow : Window
             Height = 22,
             Padding = new Thickness(0),
             Margin = new Thickness(4, 0, 0, 0),
-            Tag = layer,
-            ToolTip = "Audio Follow"
+            Tag = layer
         };
+        ToolTipService.SetToolTip(audio, "Audio Follow");
         OnOffLook.Apply(hide, !layer.Hidden);
         OnOffLook.Apply(lockBtn, layer.Locked);
         OnOffLook.Apply(audio, layer.AudioFollow);
@@ -248,7 +265,9 @@ public partial class SceneEditorWindow : Window
             Margin = new Thickness(8, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = layer.Hidden ? new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x88)) : Brushes.White
+            Foreground = layer.Hidden
+                ? new SolidColorBrush(Color.FromArgb(255, 0x88, 0x88, 0x88))
+                : new SolidColorBrush(Microsoft.UI.Colors.White)
         };
         var row = new DockPanel { Tag = layer, LastChildFill = true };
         row.Children.Add(hide);
@@ -286,9 +305,9 @@ public partial class SceneEditorWindow : Window
         DrawWireframe();
     }
 
-    private void WireCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
+    private void WireCanvas_MouseWheel(object sender, PointerRoutedEventArgs e)
     {
-        _viewZoom = Math.Clamp(_viewZoom + (e.Delta > 0 ? 0.1f : -0.1f), 0.5f, 1f);
+        _viewZoom = Math.Clamp(_viewZoom + (e.GetCurrentPoint(WireCanvas).Properties.MouseWheelDelta > 0 ? 0.1f : -0.1f), 0.5f, 1f);
         DrawWireframe();
         e.Handled = true;
     }
@@ -300,8 +319,8 @@ public partial class SceneEditorWindow : Window
         {
             Width = Math.Max(8, MapW(1)),
             Height = Math.Max(8, MapH(1)),
-            Fill = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x14)),
-            Stroke = new SolidColorBrush(Color.FromRgb(0x66, 0x66, 0x66)),
+            Fill = new SolidColorBrush(Color.FromArgb(255, 0x14, 0x14, 0x14)),
+            Stroke = new SolidColorBrush(Color.FromArgb(255, 0x66, 0x66, 0x66)),
             StrokeThickness = 1,
             IsHitTestVisible = false
         };
@@ -310,16 +329,16 @@ public partial class SceneEditorWindow : Window
         WireCanvas.Children.Add(frame);
         var hues = new[]
         {
-            Color.FromRgb(0xE8, 0x77, 0x22),
-            Color.FromRgb(0x42, 0xA5, 0xF5),
-            Color.FromRgb(0x66, 0xBB, 0x6A),
-            Color.FromRgb(0xAB, 0x47, 0xBC),
-            Color.FromRgb(0xEF, 0x53, 0x50)
+            Color.FromArgb(255, 0xE8, 0x77, 0x22),
+            Color.FromArgb(255, 0x42, 0xA5, 0xF5),
+            Color.FromArgb(255, 0x66, 0xBB, 0x6A),
+            Color.FromArgb(255, 0xAB, 0x47, 0xBC),
+            Color.FromArgb(255, 0xEF, 0x53, 0x50)
         };
         for (var i = _scene.Layers.Count - 1; i >= 0; i--)
         {
             var layer = _scene.Layers[i];
-            var color = layer.Hidden ? Color.FromRgb(0x55, 0x55, 0x55) : hues[i % hues.Length];
+            var color = layer.Hidden ? Color.FromArgb(255, 0x55, 0x55, 0x55) : hues[i % hues.Length];
             var rect = new Rectangle
             {
                 Width = Math.Max(8, MapW(layer.Width)),
@@ -346,7 +365,7 @@ public partial class SceneEditorWindow : Window
                     Stroke = new SolidColorBrush(color),
                     StrokeThickness = 1,
                     StrokeDashArray = new DoubleCollection { 3, 2 },
-                    Fill = Brushes.Transparent,
+                    Fill = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     IsHitTestVisible = false
                 };
                 Canvas.SetLeft(crop, Canvas.GetLeft(rect) + rect.Width * cropX);
@@ -356,7 +375,7 @@ public partial class SceneEditorWindow : Window
             var label = new TextBlock
             {
                 Text = (i + 1).ToString(),
-                Foreground = Brushes.White,
+                Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
                 FontWeight = FontWeights.Bold,
                 FontSize = 28,
                 IsHitTestVisible = false
@@ -407,10 +426,10 @@ public partial class SceneEditorWindow : Window
         {
             Width = Math.Max(8, width),
             Height = Math.Max(8, height),
-            Stroke = new SolidColorBrush(Color.FromRgb(0xFF, 0xE0, 0x82)),
+            Stroke = new SolidColorBrush(Color.FromArgb(255, 0xFF, 0xE0, 0x82)),
             StrokeThickness = 3,
             StrokeDashArray = new DoubleCollection { 8, 4 },
-            Fill = Brushes.Transparent,
+            Fill = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             IsHitTestVisible = false,
             Tag = "camera"
         };
@@ -421,7 +440,7 @@ public partial class SceneEditorWindow : Window
         {
             Width = 16,
             Height = 16,
-            Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xE0, 0x82)),
+            Fill = new SolidColorBrush(Color.FromArgb(255, 0xFF, 0xE0, 0x82)),
             IsHitTestVisible = false,
             Tag = "camera-zoom"
         };
@@ -812,12 +831,15 @@ public partial class SceneEditorWindow : Window
         _selected = layer;
         RefreshLayers();
         Settle();
-        e.Handled = true;
     }
+
+    // WINUI: Keyboard.Modifiers became the current thread's keyboard state.
+    private static bool AltDown =>
+        (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu) & CoreVirtualKeyStates.Down) == CoreVirtualKeyStates.Down;
 
     private bool TryBeginCorner(Point pos)
     {
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+        if (AltDown)
             return false;
         SceneLayer? found = null;
         var corner = SizeCorner.None;
@@ -920,21 +942,25 @@ public partial class SceneEditorWindow : Window
         ApplyResizeSnap();
     }
 
-    private void WireCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void WireCanvas_MouseLeftButtonDown(object sender, PointerRoutedEventArgs e)
     {
-        var pos = e.GetPosition(WireCanvas);
+        // WINUI: PointerPressed fires for every button and for touch; MouseLeftButtonDown was left-button only.
+        var point = e.GetCurrentPoint(WireCanvas);
+        if (!point.Properties.IsLeftButtonPressed)
+            return;
+        var pos = point.Position;
         _last = pos;
         _snapX = null;
         _snapY = null;
         if (TryBeginCorner(pos))
         {
-            WireCanvas.CaptureMouse();
+            WireCanvas.CapturePointer(e.Pointer);
             RefreshLayers();
             return;
         }
         if (BeginCameraDrag(pos))
         {
-            WireCanvas.CaptureMouse();
+            WireCanvas.CapturePointer(e.Pointer);
             return;
         }
         var hit = HitLayer(pos);
@@ -942,11 +968,11 @@ public partial class SceneEditorWindow : Window
         _cropping = false;
         _resizing = false;
         _dragging = false;
-        if (hit is { Locked: false } && Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)
+        if (hit is { Locked: false } && AltDown
             && TryBeginCrop(hit, pos))
         {
             _cropping = true;
-            WireCanvas.CaptureMouse();
+            WireCanvas.CapturePointer(e.Pointer);
         }
         else
         {
@@ -955,7 +981,7 @@ public partial class SceneEditorWindow : Window
             {
                 _grabX = UnmapX(pos.X) - hit.X;
                 _grabY = UnmapY(pos.Y) - hit.Y;
-                WireCanvas.CaptureMouse();
+                WireCanvas.CapturePointer(e.Pointer);
             }
         }
         RefreshLayers();
@@ -1011,16 +1037,17 @@ public partial class SceneEditorWindow : Window
         return true;
     }
 
-    private void WireCanvas_MouseMove(object sender, MouseEventArgs e)
+    private void WireCanvas_MouseMove(object sender, PointerRoutedEventArgs e)
     {
-        if ((_cameraDragging || _cameraZooming) && e.LeftButton == MouseButtonState.Pressed)
+        var point = e.GetCurrentPoint(WireCanvas);
+        if ((_cameraDragging || _cameraZooming) && point.Properties.IsLeftButtonPressed)
         {
-            MoveCamera(e.GetPosition(WireCanvas));
+            MoveCamera(point.Position);
             return;
         }
-        if (_selected is null || (!_dragging && !_resizing && !_cropping) || e.LeftButton != MouseButtonState.Pressed)
+        if (_selected is null || (!_dragging && !_resizing && !_cropping) || !point.Properties.IsLeftButtonPressed)
             return;
-        var pos = e.GetPosition(WireCanvas);
+        var pos = point.Position;
         var dx = UnmapX(pos.X) - UnmapX(_last.X);
         var dy = UnmapY(pos.Y) - UnmapY(_last.Y);
         _last = pos;
@@ -1108,15 +1135,19 @@ public partial class SceneEditorWindow : Window
     /// <summary>On-screen size of the output frame. View zoom insets that frame inside the canvas.</summary>
     private (double X, double Y) FramePixels()
     {
-        var rendered = SceneSnap.RenderedSize(this, WireCanvas);
+        // WINUI: Window is not a Visual in WinUI 3, so the root grid is the transform ancestor.
+        var rendered = SceneSnap.RenderedSize(Root, WireCanvas);
         return (Math.Max(rendered.Width, 1) * _viewZoom, Math.Max(rendered.Height, 1) * _viewZoom);
     }
 
     private List<SceneSnap.Box> SnapBoxes() => _scene.Layers.Select(layer => new SceneSnap.Box(
         layer.X, layer.Y, layer.Width, layer.Height, layer.Hidden, ReferenceEquals(layer, _selected))).ToList();
 
-    private void WireCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private void WireCanvas_MouseLeftButtonUp(object sender, PointerRoutedEventArgs e)
     {
+        // WINUI: PointerReleased fires for every button; MouseLeftButtonUp was left-button only.
+        if (e.GetCurrentPoint(WireCanvas).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased)
+            return;
         if (_dragging || _resizing || _cropping || _cameraDragging || _cameraZooming)
             Settle();
         _dragging = false;
@@ -1126,10 +1157,10 @@ public partial class SceneEditorWindow : Window
         _cameraZooming = false;
         _snapX = null;
         _snapY = null;
-        WireCanvas.ReleaseMouseCapture();
+        WireCanvas.ReleasePointerCaptures();
     }
 
-    private void WireCanvas_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    private void WireCanvas_MouseRightButtonUp(object sender, RightTappedRoutedEventArgs e)
     {
         var pos = e.GetPosition(WireCanvas);
         var hit = HitLayer(pos);
@@ -1137,16 +1168,16 @@ public partial class SceneEditorWindow : Window
             return;
         _selected = hit;
         RefreshLayers();
-        var menu = new ContextMenu();
-        var fit = new MenuItem
+        // WINUI: ContextMenu became a flyout; the same single item is shown at the click point.
+        var menu = new MenuFlyout();
+        var fit = new MenuFlyoutItem
         {
-            Header = Loc.T("scene.fitToScreen"),
+            Text = Loc.T("scene.fitToScreen"),
             IsEnabled = !hit.Locked
         };
         fit.Click += (_, _) => FitLayerToScreen(hit);
         menu.Items.Add(fit);
-        menu.PlacementTarget = WireCanvas;
-        menu.IsOpen = true;
+        menu.ShowAt(WireCanvas, new FlyoutShowOptions { Position = pos });
         e.Handled = true;
     }
 
@@ -1174,7 +1205,6 @@ public partial class SceneEditorWindow : Window
         layer.Locked = !layer.Locked;
         _selected = layer;
         RefreshLayers();
-        e.Handled = true;
     }
 
     private void LayerHide_Click(object sender, RoutedEventArgs e)
@@ -1185,7 +1215,6 @@ public partial class SceneEditorWindow : Window
         _selected = layer;
         RefreshLayers();
         Settle();
-        e.Handled = true;
     }
 
     private void LayerInput_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1225,10 +1254,11 @@ public partial class SceneEditorWindow : Window
     {
         const double width = 112;
         const double height = 63;
-        var card = new StackPanel { Width = width, Margin = new Thickness(0, 0, 8, 8), Cursor = Cursors.Hand };
+        // WINUI: WinUI 3 exposes no public Cursor property (ProtectedCursor is protected), so the hand cursor is gone.
+        var card = new StackPanel { Width = width, Margin = new Thickness(0, 0, 8, 8) };
         card.Children.Add(new Border
         {
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0x44, 0x44, 0x44)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(255, 0x44, 0x44, 0x44)),
             BorderThickness = new Thickness(1),
             Child = SceneLayoutPresets.Mosaic(boxes, width, height)
         });
@@ -1241,12 +1271,11 @@ public partial class SceneEditorWindow : Window
                 Width = 18,
                 Height = 18,
                 Padding = new Thickness(0),
-                FontSize = 11,
-                ToolTip = "Delete saved preset"
+                FontSize = 11
             };
+            ToolTipService.SetToolTip(del, "Delete saved preset");
             del.Click += (_, e) =>
             {
-                e.Handled = true;
                 DeletePreset(name);
             };
             DockPanel.SetDock(del, Dock.Right);
@@ -1260,7 +1289,11 @@ public partial class SceneEditorWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         card.Children.Add(caption);
-        card.MouseLeftButtonUp += (_, _) => ApplyPreset(name);
+        card.PointerReleased += (_, e) =>
+        {
+            if (e.GetCurrentPoint(card).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonReleased)
+                ApplyPreset(name);
+        };
         return card;
     }
 
@@ -1356,15 +1389,15 @@ public partial class SceneEditorWindow : Window
         Settle();
     }
 
-    private void Animation_Click(object sender, RoutedEventArgs e)
+    private async void Animation_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SceneAnimWindow(_scene, persist: false) { Owner = this };
-        dialog.ShowDialog();
+        var dialog = new SceneAnimWindow(_scene, false, this);
+        await ModalHost.ShowAsync(this, dialog);
     }
 
     private void AddTag_Click(object sender, RoutedEventArgs e) => _tags?.PromptAdd();
 
-    protected override void OnClosed(EventArgs e)
+    private void OnClosedCore()
     {
         if (_live)
             Settle();
@@ -1372,6 +1405,5 @@ public partial class SceneEditorWindow : Window
             Revert(snap);
         ReleaseDraft();
         PreviewHost.ReleaseNative();
-        base.OnClosed(e);
     }
 }

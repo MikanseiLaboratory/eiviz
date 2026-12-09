@@ -1,17 +1,11 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
-using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Data;
-using System.Windows.Input;
-using System.Windows.Threading;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Eiviz.Host.Dialogs;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
-using Eiviz.Host.Media;
 using Eiviz.Host.Preview;
 
 namespace Eiviz.Host;
@@ -22,39 +16,41 @@ public partial class MainWindow
     {
         if (HostRole.IsRemote)
         {
-            OpenSettings(3);
+            _ = OpenSettings(3);
             return;
         }
-        var menu = new ContextMenu();
+        // WINUI: ContextMenu/MenuItem become MenuFlyout/MenuFlyoutItem, and ShowAt(target)
+        // replaces PlacementTarget + Placement = Bottom.
+        var menu = new MenuFlyout();
         foreach (var layout in _session.Multiviews)
         {
-            var item = new MenuItem { Header = layout.Name, Tag = layout };
+            var item = new MenuFlyoutItem { Text = layout.Name, Tag = layout };
             item.Click += (_, _) => OpenMultiviewWindow(layout);
             menu.Items.Add(item);
         }
-        menu.Items.Add(new Separator());
-        var create = new MenuItem { Header = Loc.T("chrome.newMultiview") };
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var create = new MenuFlyoutItem { Text = Loc.T("chrome.newMultiview") };
         create.Click += (_, _) => OpenNewMultiview(_session.Settings.DefaultMultiviewUnitId);
         menu.Items.Add(create);
-        menu.PlacementTarget = MultiviewButton;
-        menu.Placement = PlacementMode.Bottom;
-        menu.IsOpen = true;
+        menu.ShowAt(MultiviewButton);
     }
 
     private void OpenRecent_Click(object sender, RoutedEventArgs e)
     {
-        var menu = new ContextMenu();
+        // WINUI: ContextMenu/MenuItem become MenuFlyout/MenuFlyoutItem, and ShowAt(target)
+        // replaces PlacementTarget + Placement = Bottom.
+        var menu = new MenuFlyout();
         if (HostRole.IsRemote)
         {
             var remotes = AppPrefs.Current.RecentRemotes;
             if (remotes.Count == 0)
-                menu.Items.Add(new MenuItem { Header = Loc.T("chrome.connectRecent"), IsEnabled = false });
+                menu.Items.Add(new MenuFlyoutItem { Text = Loc.T("chrome.connectRecent"), IsEnabled = false });
             else
             {
-                menu.Items.Add(new MenuItem { Header = Loc.T("chrome.connectRecent"), IsEnabled = false });
+                menu.Items.Add(new MenuFlyoutItem { Text = Loc.T("chrome.connectRecent"), IsEnabled = false });
                 foreach (var url in remotes)
                 {
-                    var item = new MenuItem { Header = RemoteEndpoint.Display(url), Tag = url };
+                    var item = new MenuFlyoutItem { Text = RemoteEndpoint.Display(url), Tag = url };
                     item.Click += (_, _) => _ = ConnectTo(url, CredentialStore.Load(url));
                     menu.Items.Add(item);
                 }
@@ -65,29 +61,25 @@ public partial class MainWindow
             var recent = AppPrefs.Current.ExistingSessions().ToList();
             if (recent.Count == 0)
             {
-                menu.Items.Add(new MenuItem { Header = Loc.T("chrome.openRecent"), IsEnabled = false });
+                menu.Items.Add(new MenuFlyoutItem { Text = Loc.T("chrome.openRecent"), IsEnabled = false });
             }
             else
             {
-                var header = new MenuItem { Header = Loc.T("chrome.openRecent"), IsEnabled = false };
+                var header = new MenuFlyoutItem { Text = Loc.T("chrome.openRecent"), IsEnabled = false };
                 menu.Items.Add(header);
                 foreach (var path in recent)
                 {
-                    var item = new MenuItem { Header = System.IO.Path.GetFileName(path), Tag = path };
-                    item.Click += (_, _) => LoadSessionFrom(path);
+                    var item = new MenuFlyoutItem { Text = System.IO.Path.GetFileName(path), Tag = path };
+                    item.Click += (_, _) => _ = LoadSessionFrom(path);
                     menu.Items.Add(item);
                 }
             }
         }
-        menu.PlacementTarget = OpenRecentButton;
-        menu.Placement = PlacementMode.Bottom;
-        menu.IsOpen = true;
+        menu.ShowAt(OpenRecentButton);
     }
 
     internal void OpenNewMultiview(ulong unitId)
     {
-        if (!HostRole.IsRemote && !FlipBudget.TryOpen(1, this))
-            return;
         var unit = _session.Units.FirstOrDefault(item => item.Id == unitId) ?? SelectedUnit;
         if (App.IsRemote)
         {
@@ -111,7 +103,7 @@ public partial class MainWindow
             LabelAnchor = _session.Settings.MultiviewLabelAnchor,
             LabelSize = _session.Settings.MultiviewLabelSize,
             LabelUnit = _session.Settings.MultiviewLabelUnit,
-            AlwaysOnTop = true
+            AlwaysOnTop = false
         };
         layout.EnsureTiles();
         layout.SeedDefaultBuses(unitId);
@@ -122,7 +114,7 @@ public partial class MainWindow
     {
         if (HostRole.IsRemote)
         {
-            OpenSettings(3);
+            _ = OpenSettings(3);
             return;
         }
         var existing = _multiviews.FirstOrDefault(item => item.LayoutId == layout.Id);
@@ -131,17 +123,17 @@ public partial class MainWindow
             existing.Activate();
             return;
         }
-        if (!FlipBudget.TryOpen(1, this))
-            return;
         var unit = SelectedUnit;
         MixerApply.PushMultiview(layout, unit.Width, unit.Height);
         var window = new MultiviewWindow(_session, layout);
+        // WINUI: Window.Owner/Topmost do not exist; HostWindows maps them onto the HWND parent
+        // and the OverlappedPresenter.
         if (layout.AlwaysOnTop)
-            window.Owner = this;
-        window.Topmost = layout.AlwaysOnTop;
+            HostWindows.SetOwner(window, this);
+        HostWindows.SetTopmost(window, layout.AlwaysOnTop);
         window.Closed += (_, _) => _multiviews.Remove(window);
         _multiviews.Add(window);
-        window.Show();
+        window.Activate();
     }
 
     internal void ApplyMultiviewTopmost(MultiviewLayout layout)
@@ -150,8 +142,13 @@ public partial class MainWindow
         {
             if (window.LayoutId != layout.Id)
                 continue;
-            window.Topmost = layout.AlwaysOnTop;
-            window.Owner = layout.AlwaysOnTop ? this : null;
+            HostWindows.SetTopmost(window, layout.AlwaysOnTop);
+            // WINUI: HostWindows.SetOwner ignores a null owner, so un-owning (WPF's
+            // Owner = null) has to clear the parent handle itself.
+            if (layout.AlwaysOnTop)
+                HostWindows.SetOwner(window, this);
+            else
+                NativeMethods.SetWindowLongPtr(HostWindows.Handle(window), NativeMethods.GwlpHwndParent, 0);
         }
     }
 
@@ -257,22 +254,27 @@ public partial class MainWindow
         TickVideo();
     }
 
-    private void VideoSeek_DragStarted(object sender, DragStartedEventArgs e) => _videoSeeking = true;
+    // WINUI: Slider has no Thumb.DragStarted/DragCompleted; the ported XAML wires these two
+    // to PointerPressed/PointerReleased.
+    private void VideoSeek_DragStarted(object sender, PointerRoutedEventArgs e) => _videoSeeking = true;
 
-    private void VideoSeek_DragCompleted(object sender, DragCompletedEventArgs e)
+    private void VideoSeek_DragCompleted(object sender, PointerRoutedEventArgs e)
     {
         SeekFromSlider(force: true);
         _videoSeeking = false;
     }
 
-    private void VideoSeek_ClickSeek(object sender, MouseButtonEventArgs e)
+    // WINUI: WPF also wired PreviewMouseLeftButtonUp to this for the click-on-track case; the
+    // ported XAML routes PointerReleased to VideoSeek_DragCompleted, which seeks the same way,
+    // so this handler is kept for the port's API shape but is no longer referenced there.
+    private void VideoSeek_ClickSeek(object sender, PointerRoutedEventArgs e)
     {
         if (_videoSeeking)
             return;
         SeekFromSlider(force: true);
     }
 
-    private void VideoSeek_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void VideoSeek_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         if (_videoSeekSuppress)
             return;
@@ -328,37 +330,34 @@ public partial class MainWindow
             MixerApply.PushMultiview(layout, unit.Width, unit.Height);
     }
 
-    private void Snapshot_Click(object sender, RoutedEventArgs e) =>
-        SaveSnapshot(SelectedUnit.Id, MixerNative.OutputProgram, SelectedUnit.Name);
+    private async void Snapshot_Click(object sender, RoutedEventArgs e) =>
+        await SaveSnapshot(SelectedUnit.Id, MixerNative.OutputProgram, SelectedUnit.Name);
 
     internal void SnapshotScene(SceneEntry scene) =>
-        SaveSnapshot(scene.GpuId, 0, scene.Name);
+        _ = SaveSnapshot(scene.GpuId, 0, scene.Name);
 
     internal void SnapshotInput(InputEntry input) =>
-        SaveSnapshot(input.Id, MixerNative.OutputSource, input.Name);
+        _ = SaveSnapshot(input.Id, MixerNative.OutputSource, input.Name);
 
-    private void SaveSnapshot(ulong sourceId, uint kind, string name)
+    // WINUI: Microsoft.Win32.SaveFileDialog is gone; FilePicker is the WinUI chooser and it is
+    // async, so the call sites above hand the work off instead of blocking on a dialog. The
+    // extensions are the ones WPF's "filter.snapshot" (PNG|*.png|JPEG|*.jpg;*.jpeg) offered.
+    private async Task SaveSnapshot(ulong sourceId, uint kind, string name)
     {
         if (HostRole.IsRemote)
             return;
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Filter = Loc.T("filter.snapshot"),
-            DefaultExt = ".png",
-            AddExtension = true,
-            FileName = SnapshotFileName(name)
-        };
-        if (dialog.ShowDialog(this) != true)
+        var path = await FilePicker.PickSaveAsync(this, SnapshotFileName(name), [".png", ".jpg", ".jpeg"]);
+        if (path is null)
             return;
         try
         {
             MixerNative.ThrowIfFailed(
-                MixerNative.Snapshot(sourceId, kind, dialog.FileName),
+                MixerNative.Snapshot(sourceId, kind, path),
                 "Screenshot");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, Loc.T("chrome.screenshot"));
+            HostMessage.Show(this, ex.Message, Loc.T("chrome.screenshot"));
         }
     }
 

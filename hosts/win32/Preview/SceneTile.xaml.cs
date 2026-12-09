@@ -1,9 +1,12 @@
-using System;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Threading;
+using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
+using CommunityToolkit.WinUI.Controls;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 
@@ -12,16 +15,19 @@ namespace Eiviz.Host.Preview;
 public partial class SceneTile : UserControl
 {
     private const double AnimPanelWidth = 130;
-    private static readonly Brush AnimLive = new SolidColorBrush(Color.FromRgb(0x1E, 0x6B, 0x3A));
-    private readonly DispatcherTimer _animTally = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private static readonly Brush AnimLive = new SolidColorBrush(Color.FromArgb(255, 0x1E, 0x6B, 0x3A));
+    // WINUI: DispatcherTimer became a DispatcherQueueTimer; the interval is set in the constructor.
+    private readonly DispatcherQueueTimer _animTally = DispatcherQueue.GetForCurrentThread().CreateTimer();
     private bool _animOpen;
     private string _animShape = "";
 
     public SceneTile()
     {
         InitializeComponent();
-        AnimExpandedButton.ToolTip = Loc.T("anim.panel");
-        AnimCollapsedButton.ToolTip = Loc.T("anim.panel");
+        _animTally.Interval = TimeSpan.FromMilliseconds(200);
+        _animTally.IsRepeating = true;
+        ToolTipService.SetToolTip(AnimExpandedButton, Loc.T("anim.panel"));
+        ToolTipService.SetToolTip(AnimCollapsedButton, Loc.T("anim.panel"));
         _animTally.Tick += (_, _) => PaintAnim();
         Unloaded += (_, _) => _animTally.Stop();
         Loaded += (_, _) =>
@@ -29,8 +35,12 @@ public partial class SceneTile : UserControl
             if (_animOpen)
                 _animTally.Start();
         };
-        MouseLeftButtonUp += (_, _) => Select();
-        MouseDoubleClick += (_, e) =>
+        PointerReleased += (_, e) =>
+        {
+            if (e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonReleased)
+                Select();
+        };
+        DoubleTapped += (_, e) =>
         {
             if (FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
                 return;
@@ -87,11 +97,11 @@ public partial class SceneTile : UserControl
 
     public void SetBusRoles(bool preview, bool program, Color? previewColor = null, Color? programColor = null, Color? inactiveColor = null)
     {
-        var idle = inactiveColor ?? Color.FromRgb(64, 64, 64);
+        var idle = inactiveColor ?? Color.FromArgb(255, 64, 64, 64);
         var color = program
-            ? programColor ?? Color.FromRgb(255, 0, 0)
+            ? programColor ?? Color.FromArgb(255, 255, 0, 0)
             : preview
-                ? previewColor ?? Color.FromRgb(0, 255, 0)
+                ? previewColor ?? Color.FromArgb(255, 0, 255, 0)
                 : idle;
         if (_preview == preview && _program == program && _borderColor == color)
             return;
@@ -102,7 +112,7 @@ public partial class SceneTile : UserControl
         Chrome.BorderThickness = new Thickness(3);
         var fill = program || preview
             ? Color.FromArgb(80, color.R, color.G, color.B)
-            : Color.FromRgb(0x33, 0x33, 0x33);
+            : Color.FromArgb(255, 0x33, 0x33, 0x33);
         CollapsedBody.Background = new SolidColorBrush(fill);
     }
 
@@ -131,7 +141,7 @@ public partial class SceneTile : UserControl
         InvalidateArrange();
     }
 
-    private void Chrome_RightClick(object sender, MouseButtonEventArgs e)
+    private void Chrome_RightClick(object sender, RightTappedRoutedEventArgs e)
     {
         if (HostRole.IsRemote)
             return;
@@ -174,7 +184,7 @@ public partial class SceneTile : UserControl
 
     private void Settings_Click(object sender, RoutedEventArgs e) => Raise(SceneEditRequested);
 
-    private void Settings_RightClick(object sender, MouseButtonEventArgs e)
+    private void Settings_RightClick(object sender, RightTappedRoutedEventArgs e)
     {
         if (HostRole.IsRemote)
             return;
@@ -212,7 +222,7 @@ public partial class SceneTile : UserControl
             AnimButtons.Children.Add(new TextBlock
             {
                 Text = Loc.T("anim.empty"),
-                Foreground = Brushes.Silver,
+                Foreground = new SolidColorBrush(Microsoft.UI.Colors.Silver),
                 FontSize = 10,
                 TextWrapping = TextWrapping.Wrap
             });
@@ -232,7 +242,7 @@ public partial class SceneTile : UserControl
         AnimButtons.Children.Add(new Border
         {
             Height = 1,
-            Background = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x55)),
+            Background = ThemeLookup.Brush("ButtonBorder") ?? new SolidColorBrush(Color.FromArgb(255, 0x55, 0x55, 0x55)),
             Margin = new Thickness(0, 4, 0, 2)
         });
         AnimButtons.Children.Add(AnimHeading(Loc.T("anim.sequences")));
@@ -243,7 +253,7 @@ public partial class SceneTile : UserControl
             var stop = AnimButton("■", null, () => SceneAnimPlayback.Sequence(scene, id, MixerNative.SceneSeqStop));
             stop.Width = 22;
             stop.Margin = new Thickness(2, 0, 0, 0);
-            stop.ToolTip = Loc.T("anim.stop");
+            ToolTipService.SetToolTip(stop, Loc.T("anim.stop"));
             DockPanel.SetDock(stop, Dock.Right);
             row.Children.Add(stop);
             var play = AnimButton("▶ " + LabelOf(sequence.Name, id), ("sequence", id), () => SceneAnimPlayback.Sequence(scene, id, MixerNative.SceneSeqPlay));
@@ -257,7 +267,7 @@ public partial class SceneTile : UserControl
     private static TextBlock AnimHeading(string text) => new()
     {
         Text = text,
-        Foreground = Brushes.Silver,
+        Foreground = new SolidColorBrush(Microsoft.UI.Colors.Silver),
         FontSize = 10,
         Margin = new Thickness(0, 2, 0, 2)
     };
@@ -272,9 +282,9 @@ public partial class SceneTile : UserControl
             Padding = new Thickness(4, 0, 4, 0),
             Margin = new Thickness(0, 0, 0, 2),
             HorizontalContentAlignment = HorizontalAlignment.Left,
-            Tag = tag,
-            ToolTip = label
+            Tag = tag
         };
+        ToolTipService.SetToolTip(button, label);
         button.Click += (_, _) => click();
         return button;
     }

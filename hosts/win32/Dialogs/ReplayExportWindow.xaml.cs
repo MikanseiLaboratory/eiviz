@@ -1,6 +1,8 @@
+using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 using System.IO;
 using System.Text.Json;
-using System.Windows;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 using Eiviz.Host.I18n;
 
 namespace Eiviz.Host.Dialogs;
@@ -14,7 +16,7 @@ namespace Eiviz.Host.Dialogs;
 /// callback that builds them when the operator presses Export, so the deck stays the
 /// only place that decides what "the selected clip" or "this angle" means.
 /// </summary>
-public partial class ReplayExportWindow : Window
+public partial class ReplayExportWindow : Window, IModalDialog
 {
     private readonly IReadOnlyList<ExportModeChoice> _modes;
     private readonly Func<string, ReplayExportRequest> _buildRequest;
@@ -22,6 +24,9 @@ public partial class ReplayExportWindow : Window
     private readonly Func<IReadOnlyList<(uint Id, string Label)>> _angles;
     private readonly Func<bool> _isRecording;
     private readonly Action<string, string> _start;
+
+    /// <summary>WPF's <c>DialogResult</c>; the deck shows this window modeless, so it stays null.</summary>
+    public bool? Result { get; set; }
 
     /// <summary>
     /// Builds the window.
@@ -32,13 +37,15 @@ public partial class ReplayExportWindow : Window
     /// <param name="angles">Angles an all-angles export writes, one file each.</param>
     /// <param name="isRecording">Whether a recording runs: the export asks first.</param>
     /// <param name="start">Hands one export body to the mixer, with a label for the UI.</param>
+    /// <param name="owner">The window this dialog belongs to.</param>
     public ReplayExportWindow(
         IReadOnlyList<ExportModeChoice> modes,
         Func<string, ReplayExportRequest> buildRequest,
         Func<(uint Width, uint Height, uint FpsNum, uint FpsDen, uint Bitrate)> format,
         Func<IReadOnlyList<(uint Id, string Label)>> angles,
         Func<bool> isRecording,
-        Action<string, string> start)
+        Action<string, string> start,
+        Window? owner = null)
     {
         _modes = modes;
         _buildRequest = buildRequest;
@@ -47,6 +54,15 @@ public partial class ReplayExportWindow : Window
         _isRecording = isRecording;
         _start = start;
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        // WINUI: ShowInTaskbar="False" from the WPF window.
+        HostWindows.SetShowInTaskbar(this, false);
+        // WINUI: Width/Height/MinWidth/MinHeight from the WPF window; WinUI has no minimum size.
+        HostWindows.SetClientSize(this, 720, 360);
+        // WINUI: the title was a binding in the WPF window, and Window.Title cannot be bound.
+        Title = Loc.T("replay.export");
+        HostWindows.CenterOnOwner(this, owner);
         ExportModeBox.ItemsSource = _modes;
         ExportModeBox.DisplayMemberPath = nameof(ExportModeChoice.Label);
         ExportModeBox.SelectedIndex = 0;
@@ -54,14 +70,14 @@ public partial class ReplayExportWindow : Window
         // queued, but this window can start one nothing else is tracking — an export begun
         // here while the deck's queue was empty was never reported, so the button stayed
         // disabled and the operator saw no sentence at all.
-        _tick = new System.Windows.Threading.DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(200),
-        };
+        _tick = DispatcherQueue.CreateTimer();
+        _tick.Interval = TimeSpan.FromMilliseconds(200);
+        _tick.IsRepeating = true;
         _tick.Tick += (_, _) => Poll();
+        Closed += OnClosed;
     }
 
-    private readonly System.Windows.Threading.DispatcherTimer _tick;
+    private readonly DispatcherQueueTimer _tick;
 
     /// <summary>
     /// The files still to write, one per angle for an all-angles export. The module runs one
@@ -122,16 +138,16 @@ public partial class ReplayExportWindow : Window
         ExportStartButton.IsEnabled = true;
     }
 
-    private void Browse_Click(object sender, RoutedEventArgs e)
+    // WINUI: Microsoft.Win32.SaveFileDialog is WPF-only; the host's picker is async, and it
+    // already asks before overwriting a file.
+    private async void Browse_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            FileName = $"replay-{DateTime.Now:yyyyMMdd-HHmmss}.mp4",
-            Filter = "MP4|*.mp4",
-            OverwritePrompt = true
-        };
-        if (dialog.ShowDialog(this) == true)
-            ExportPathBox.Text = dialog.FileName;
+        var path = await FilePicker.PickSaveAsync(
+            this,
+            $"replay-{DateTime.Now:yyyyMMdd-HHmmss}.mp4",
+            [".mp4"]);
+        if (path is not null)
+            ExportPathBox.Text = path;
     }
 
     private void Start_Click(object sender, RoutedEventArgs e)
@@ -177,13 +193,14 @@ public partial class ReplayExportWindow : Window
         }
         if (_isRecording())
         {
-            var answer = MessageBox.Show(
+            // WINUI: WinUI has no MessageBox; HostMessage keeps the same native dialog.
+            var answer = HostMessage.Show(
                 this,
                 Loc.T("replay.exportWhileRecording"),
                 Loc.T("replay.export"),
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Warning);
-            if (answer != MessageBoxResult.OK)
+                HostMessageButtons.OkCancel,
+                HostMessageIcon.Warning);
+            if (answer != HostMessageResult.Ok)
                 return;
         }
         var codec = ExportCodecBox.SelectedIndex == 1 ? "Hevc" : "H264";
@@ -223,13 +240,12 @@ public partial class ReplayExportWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
-    protected override void OnClosed(EventArgs e)
-    {
-        // The timer outlives the window's controls, and a tick after they are gone would
-        // write to them.
-        _tick.Stop();
-        base.OnClosed(e);
-    }
+    /// <summary>
+    /// The timer outlives the window's controls, and a tick after they are gone would write
+    /// to them.
+    /// </summary>
+    /// <remarks>WINUI: WinUI windows have no <c>OnClosed</c> override; the <c>Closed</c> event is the hook.</remarks>
+    private void OnClosed(object sender, WindowEventArgs args) => _tick.Stop();
 }
 
 /// <summary>One entry of the "what to export" list.</summary>

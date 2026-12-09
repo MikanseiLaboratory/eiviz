@@ -1,24 +1,26 @@
-using System.ComponentModel;
+using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Threading;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
+using Windows.ApplicationModel.DataTransfer;
 using Eiviz.Host.I18n;
 
 namespace Eiviz.Host.Controls;
 
-public partial class TokenSecretField : UserControl
+public sealed partial class TokenSecretField : UserControl
 {
-    private static readonly DependencyPropertyDescriptor PressedDescriptor =
-        DependencyPropertyDescriptor.FromProperty(Button.IsPressedProperty, typeof(Button));
-
-    private readonly DispatcherTimer _copiedTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+    private readonly DispatcherQueueTimer _copiedTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+    private long _pressedToken;
     private bool _revealing;
 
     public TokenSecretField()
     {
         InitializeComponent();
+        _copiedTimer.Interval = TimeSpan.FromSeconds(1.5);
+        _copiedTimer.IsRepeating = true;
         _copiedTimer.Tick += CopiedTimer_Tick;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -37,18 +39,24 @@ public partial class TokenSecretField : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        PressedDescriptor.RemoveValueChanged(RevealButton, OnRevealPressedChanged);
-        PressedDescriptor.AddValueChanged(RevealButton, OnRevealPressedChanged);
+        // WINUI: DependencyPropertyDescriptor does not exist; watch ButtonBase.IsPressed
+        // through the property-changed callback instead.
+        if (_pressedToken != 0)
+            RevealButton.UnregisterPropertyChangedCallback(ButtonBase.IsPressedProperty, _pressedToken);
+        _pressedToken = RevealButton.RegisterPropertyChangedCallback(
+            ButtonBase.IsPressedProperty,
+            OnRevealPressedChanged);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        PressedDescriptor.RemoveValueChanged(RevealButton, OnRevealPressedChanged);
+        RevealButton.UnregisterPropertyChangedCallback(ButtonBase.IsPressedProperty, _pressedToken);
+        _pressedToken = 0;
         _copiedTimer.Stop();
         SetRevealed(false);
     }
 
-    private void OnRevealPressedChanged(object? sender, EventArgs e) =>
+    private void OnRevealPressedChanged(DependencyObject sender, DependencyProperty dp) =>
         SetRevealed(RevealButton.IsPressed);
 
     private void SetRevealed(bool reveal)
@@ -76,9 +84,15 @@ public partial class TokenSecretField : UserControl
         try
         {
             if (value.Length == 0)
+            {
                 Clipboard.Clear();
+            }
             else
-                Clipboard.SetText(value);
+            {
+                var package = new DataPackage();
+                package.SetText(value);
+                Clipboard.SetContent(package);
+            }
         }
         catch (ExternalException)
         {
@@ -89,9 +103,15 @@ public partial class TokenSecretField : UserControl
         _copiedTimer.Start();
     }
 
-    private void CopiedTimer_Tick(object? sender, EventArgs e)
+    private void CopiedTimer_Tick(DispatcherQueueTimer sender, object args)
     {
         _copiedTimer.Stop();
-        CopyButton.SetBinding(Button.ContentProperty, new Binding("[token.copy]") { Source = Loc.Source });
+        // WINUI: no SetResourceReference; rebuild the Loc binding the way the XAML extension does.
+        CopyButton.SetBinding(Button.ContentProperty, new Binding
+        {
+            Path = new PropertyPath("[token.copy]"),
+            Source = Loc.Source,
+            Mode = BindingMode.OneWay
+        });
     }
 }

@@ -1080,7 +1080,7 @@ mod tests {
             steps: steps.as_ptr(),
             step_count: steps.len() as u32,
         }];
-        unsafe { rt.define_sequences_raw(sequences.as_ptr(), 1) }.unwrap();
+        rt.define_sequences_raw(sequences.as_ptr(), 1).unwrap();
 
         let def = rt.sequences.get(&4).expect("sequence 4");
         assert!(def.steps[0].replay.is_none(), "a plain step cues nothing");

@@ -39,9 +39,8 @@ MACOS_UNUSED = {
     "mixer_unit_resize_output": "macOS uses mixer_unit_resize_native",
 }
 
-# Exports the Windows host does not call.
+# Exports the Windows host does not call. The WinUI host uses the OS-neutral\n# mixer_*_native entries (the surface kind is a parameter), so only the HWND-only wrappers\n# and the functions no host has needed yet are listed here.
 WINDOWS_UNUSED = {
-    "mixer_attach_monitor_native": "Windows uses mixer_attach_monitor",
     "mixer_audio_unit_bus_get": "the Windows host reads unit buses from the session document",
     "mixer_pro_load": "used by the headless/Pro test entry point, not a host function",
     "mixer_secret_clear": "no Windows caller yet",
@@ -53,10 +52,7 @@ WINDOWS_UNUSED = {
     "mixer_stream_encoder_add": "Windows starts RTMP through the session document",
     "mixer_stream_encoder_remove": "Windows stops RTMP through the session document",
     "mixer_unit_acquire_frame": "Windows surface path publishes frames, it does not acquire them",
-    "mixer_unit_attach_native": "Windows uses mixer_unit_attach_output",
-    "mixer_unit_detach_native": "Windows uses mixer_unit_detach_output",
     "mixer_unit_release_frame": "Windows surface path publishes frames, it does not acquire them",
-    "mixer_unit_resize_native": "Windows uses mixer_unit_resize_output",
 }
 
 

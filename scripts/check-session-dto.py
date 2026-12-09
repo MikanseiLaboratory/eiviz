@@ -86,7 +86,10 @@ def cs_fields(text: str, klass: str) -> list[str]:
 # core keeps its own value on a settings update, and an exported session resets it to
 # `Auto` on purpose, so a host publish saying `Auto` matches what the core does anyway.
 ALLOWED = {
-    "SessionSettings": {"renderer"},
+    # `flipswapchainlimit` went away with the host-side FlipBudget: the WinUI DX12 path
+    # presents into composition swapchains, so the core keeps its own value and the host
+    # no longer publishes one.
+    "SessionSettings": {"renderer", "flipswapchainlimit"},
 }
 
 

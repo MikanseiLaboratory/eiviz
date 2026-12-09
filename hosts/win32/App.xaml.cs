@@ -1,10 +1,10 @@
-using System.Windows;
-using System.Windows.Threading;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Windows.UI.ViewManagement;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 using Eiviz.Host.Media;
 using Eiviz.Host.Preview;
-using Microsoft.Win32;
 
 namespace Eiviz.Host;
 
@@ -14,21 +14,40 @@ public partial class App : Application
     internal IEivizBackend Backend { get; private set; } = null!;
     internal static bool IsRemote => HostRole.IsRemote;
 
-    protected override void OnStartup(StartupEventArgs e)
+    /// <summary>
+    /// WinUI 3 has no <c>Application.MainWindow</c>; the host holds the window it created.
+    /// </summary>
+    internal Window? MainWindow { get; set; }
+
+    private readonly UISettings _uiSettings = new();
+
+    public App()
+    {
+        InitializeComponent();
+        UnhandledException += App_UnhandledException;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => ShutdownCleanup();
+    }
+
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         HostLog.Install();
-        GpuPresentStore.Load();
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         Loc.Apply(AppPrefs.Current.Language);
         ThemeService.Apply(AppPrefs.Current.Theme);
-        SystemEvents.UserPreferenceChanged += (_, args) =>
+        // What a failed window load needs to be diagnosable: which theme the resources
+        // were resolved against, and which theme dictionaries this build carries.
+        HostLog.Write(
+            "INFO",
+            $"start {ThemeService.Describe()} version={HostVersion.Display}"
+                + $" dir={AppContext.BaseDirectory} xaml={XamlPayloadStatus()}");
+        _uiSettings.ColorValuesChanged += (_, _) => Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(() =>
         {
-            if (args.Category == UserPreferenceCategory.General)
-                Dispatcher.BeginInvoke(() => ThemeService.Apply(AppPrefs.Current.Theme));
-        };
-        base.OnStartup(e);
+            if (AppPrefs.Current.Theme == AppThemeMode.System)
+                ThemeService.Apply(AppThemeMode.System);
+        });
         try
         {
+            var commandLine = Environment.GetCommandLineArgs().Skip(1).ToArray();
             if (MixerNative.Ping() != 0x4549_5649)
             {
                 // The mixer is either missing or from another build. Both happen in
@@ -36,39 +55,73 @@ public partial class App : Application
                 // so the message names the file and what to do.
                 throw new InvalidOperationException(Loc.T("msg.mixerMismatch"));
             }
-            LoadRequiredProModule(e.Args);
+            LoadRequiredProModule(commandLine);
             Session = Session.Default();
             if (HostRole.IsRemote)
                 BootRemoteMixer();
             else
             {
-                if (!TryLoadStartupSession(e.Args))
+                if (!await TryLoadStartupSessionAsync(commandLine))
                 {
-                    Shutdown();
+                    Exit();
                     return;
                 }
                 Backend = new LocalEivizBackend();
                 BootMixer();
             }
             _started = true;
+            var window = new MainWindow();
+            MainWindow = window;
+            HostWindows.CenterOnOwner(window, null);
+            window.Activate();
         }
         catch (Exception ex)
         {
-            HostLog.WriteCrash(ex);
+            HostLog.WriteCrash(ex, "startup");
+            if (ex is Microsoft.UI.Xaml.Markup.XamlParseException)
+                LogXamlFailure();
             // A startup failure must never look like a crash. The operator gets the
             // reason, what to do about it, and where the log is, and the process exits
             // with a code that says it failed.
-            MessageBox.Show(
+            HostMessage.Show(
                 $"{ex.Message}\n\n{Loc.T("msg.startupFailedHint")}\n{HostLog.DirectoryPath}",
                 Loc.T("msg.startupFailed"),
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
-            Shutdown(1);
-            return;
+                HostMessageButtons.Ok,
+                HostMessageIcon.Error);
+            Exit();
         }
     }
 
-    private bool TryLoadStartupSession(string[] args)
+    /// <summary>
+    /// A window that fails to load keeps its reason in the theme it resolved against, not
+    /// in the exception: record which theme and which dictionaries this build had.
+    /// </summary>
+    private static void LogXamlFailure()
+    {
+        try
+        {
+            HostLog.Write("ERROR", $"xaml load failed: {ThemeService.Describe()}");
+        }
+        catch (Exception ex)
+        {
+            HostLog.WriteException(ex);
+        }
+    }
+
+    /// <summary>
+    /// The window is compiled XAML read from the install folder, so a partial or mixed
+    /// install is a startup failure with no other symptom. Name the files it needs.
+    /// </summary>
+    private static string XamlPayloadStatus()
+    {
+        string[] needed = ["Eiviz.Host.pri", "App.xbf", "MainWindow.xbf", Path.Combine("Themes", "Theme.xbf")];
+        var missing = needed
+            .Where(name => !File.Exists(Path.Combine(AppContext.BaseDirectory, name)))
+            .ToArray();
+        return missing.Length == 0 ? "ok" : $"missing:{string.Join(',', missing)}";
+    }
+
+    private async Task<bool> TryLoadStartupSessionAsync(string[] args)
     {
         var path = args.Select(item => item.Trim('"'))
             .FirstOrDefault(item =>
@@ -81,7 +134,8 @@ public partial class App : Application
             if (SessionStore.FileHasAssets(path))
             {
                 var prompt = new ImportExportDialog(path);
-                if (prompt.ShowDialog() != true)
+                var imported = await ModalHost.ShowAsync(null, prompt);
+                if (imported != true)
                     return true;
                 Session = SessionStore.Import(path, prompt.SessionPath, prompt.MediaDirectory);
                 AppPrefs.Current.RememberSession(prompt.SessionPath);
@@ -94,7 +148,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             HostLog.WriteException(ex);
-            MessageBox.Show(ex.Message, Loc.T("msg.loadSession"));
+            HostMessage.Show(ex.Message, Loc.T("msg.loadSession"));
             return false;
         }
     }
@@ -129,30 +183,19 @@ public partial class App : Application
         using var allowClose = OnAirLock.AllowClose();
         var previous = MainWindow as MainWindow;
         previous?.CloseOwnedSurfaces();
-        FlipBudget.Reset();
         ReplaceSession(session);
         var next = new MainWindow();
         if (previous is not null)
         {
-            next.WindowStartupLocation = WindowStartupLocation.Manual;
-            if (previous.WindowState == WindowState.Normal)
-            {
-                next.Left = previous.Left;
-                next.Top = previous.Top;
-                next.Width = previous.Width;
-                next.Height = previous.Height;
-            }
-            else
-            {
-                next.Left = previous.RestoreBounds.Left;
-                next.Top = previous.RestoreBounds.Top;
-                next.Width = previous.RestoreBounds.Width;
-                next.Height = previous.RestoreBounds.Height;
-            }
-            next.WindowState = previous.WindowState;
+            var position = previous.AppWindow.Position;
+            var size = previous.AppWindow.Size;
+            next.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(
+                position.X, position.Y, size.Width, size.Height));
+            if (HostWindows.Presenter(previous).State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized)
+                HostWindows.Presenter(next).Maximize();
         }
         MainWindow = next;
-        next.Show();
+        next.Activate();
         previous?.Close();
     }
 
@@ -184,7 +227,6 @@ public partial class App : Application
                 Session.Settings.MasterFpsNum,
                 Session.Settings.MasterFpsDen),
             "GPU mixer initialization");
-        FlipBudget.Configure(Session.Settings.FlipSwapchainLimit);
         MixerNative.VideoFormat = Session.Settings.InternalColorFormat == InternalColorFormat.Bgra
             ? MixerNative.FormatBgra
             : MixerNative.FormatUyvy;
@@ -219,7 +261,6 @@ public partial class App : Application
                 1),
             "GPU mixer initialization");
         MixerNative.DefineGenerator(MixerNative.Black, MixerNative.GenSolid, 0, 0, 0, 1, 0);
-        FlipBudget.Configure(0);
         RemoteVideoCatalog.Start();
         Backend = new DisconnectedRemoteBackend();
     }
@@ -466,38 +507,27 @@ public partial class App : Application
 
     private static void QueueApiWarning(Action show)
     {
-        // ApplicationIdle never runs while the 16ms UI timer is queued, so the
-        // warning dialog was logged and then never shown.
+        // The dispatcher is still draining layout when the listener is configured, so the
+        // warning is queued behind it rather than shown from inside the call that failed.
         var app = (App)Current;
-        app.Dispatcher.BeginInvoke(show, DispatcherPriority.Normal);
+        Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(() => show());
     }
 
     private static void ShowApiWarning(string text)
     {
-        var title = Loc.T("settings.webApi");
-        var window = Current?.MainWindow;
-        if (window is not { IsVisible: true })
-        {
-            if (window is not null)
-            {
-                void OnShown(object? sender, EventArgs e)
-                {
-                    window.ContentRendered -= OnShown;
-                    ShowApiWarning(text);
-                }
-                window.ContentRendered += OnShown;
-                return;
-            }
-            MessageBox.Show(text, title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
+        // The listener warning arrives while the window is still laying out. The WPF host
+        // showed a modal MessageBox here; in WinUI that runs a nested modal loop inside a
+        // DispatcherQueue callback and re-enters layout and surface attach. The toast says
+        // the same thing without blocking startup, and the log keeps the detail.
+        var window = Current is App app ? app.MainWindow : null;
+        HostLog.Write("WARN", text);
         try
         {
-            MessageBox.Show(window, text, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            StatusToast.Show(window, text);
         }
-        catch (InvalidOperationException)
+        catch (Exception ex)
         {
-            MessageBox.Show(text, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            HostLog.WriteException(ex);
         }
     }
 
@@ -596,9 +626,9 @@ public partial class App : Application
     private bool _started;
     private DateTime _lastErrorToastUtc = DateTime.MinValue;
 
-    private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
-        HostLog.WriteCrash(e.Exception);
+        HostLog.WriteCrash(e.Exception, "dispatcher");
         // A failed startup leaves no usable session, so only a running switcher keeps going.
         if (!_started)
             return;
@@ -617,15 +647,14 @@ public partial class App : Application
         }
     }
 
-    protected override void OnExit(ExitEventArgs e)
+    private void ShutdownCleanup()
     {
         Backend?.Dispose();
         if (!IsRemote)
         {
-            foreach (var unit in Session.Units.ToArray())
+            foreach (var unit in Session?.Units.ToArray() ?? [])
                 MixerNative.DestroyUnit(unit.Id);
         }
         MixerNative.Destroy();
-        base.OnExit(e);
     }
 }

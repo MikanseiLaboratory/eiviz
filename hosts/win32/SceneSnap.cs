@@ -1,5 +1,5 @@
-using System.Windows;
-using System.Windows.Media;
+using Microsoft.UI.Xaml;
+using Windows.Foundation;
 
 namespace Eiviz.Host;
 
@@ -52,15 +52,20 @@ internal static class SceneSnap
         return raw;
     }
 
-    public static Size RenderedSize(Visual ancestor, FrameworkElement canvas)
+    public static Size RenderedSize(UIElement ancestor, FrameworkElement canvas)
     {
-        var transform = canvas.TransformToAncestor(ancestor);
-        var topLeft = transform.Transform(new Point(0, 0));
-        var bottomRight = transform.Transform(new Point(canvas.Width, canvas.Height));
+        var transform = canvas.TransformToVisual(ancestor);
+        var topLeft = transform.TransformPoint(new Point(0, 0));
+        var bottomRight = transform.TransformPoint(new Point(canvas.Width, canvas.Height));
         return new Size(
             Math.Abs(bottomRight.X - topLeft.X),
             Math.Abs(bottomRight.Y - topLeft.Y));
     }
+
+    // WINUI: Window is not a UIElement, so callers that hold the window pass its root
+    // content; the transform ancestor is what WPF's window used to be.
+    public static Size RenderedSize(Window window, FrameworkElement canvas) =>
+        window.Content is UIElement root ? RenderedSize(root, canvas) : new Size(0, 0);
 
     public static void SnapResize(ref float width, ref float height, float x, float y, bool sizeLinked, IReadOnlyList<Box> boxes, float xThreshold, float yThreshold)
     {

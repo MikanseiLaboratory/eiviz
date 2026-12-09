@@ -45,7 +45,7 @@ description: セッションに保存される設定ウィンドウの項目
 
 ### 配信 (RTMP) の診断
 
-配信が始まらず、ログに `stream destination id=…: stream encoder is not running (…)` と出る場合は、まず同じ名前のストリームエンコーダがセッションに定義され、URLの接続先とシークレットが設定済みかを確認します。括弧内は直近のエンコーダ追加の結果です（例: `the last add failed: ...`）。エンコーダの追加自体が失敗しているときは、その直前に `stream encoder id=…` のエラー行が出力され、解像度・フレームレート・プラン上限・Proモジュールの有無など理由が書かれています。エンコーダーの選択肢は、WindowsではOpenH264とMedia Foundation（OS側のエンコーダー。ドライバーが対応していればNVIDIA/AMD/Intelのハードウェアを使用）、macOSではOpenH264とVideoToolboxが表示されます。WindowsでMedia Foundationを選ぶと**エンコーダーデバイス**の選択欄が現れ、このマシンで利用できるMedia FoundationのH.264エンコーダー（GPUベンダーのハードウェアやOSのソフトウェアエンコーダー）を名前で明示的に選べます。「自動」はミキサーの既定順（NVIDIA→AMD→Intel→その他→ソフトウェア）に従います。選択したデバイスが使えない場合はそのまま配信開始がエラーになり、別のデバイスへ黙って切り替わることはありません。
+配信が始まらず、ログに `stream destination id=…: stream encoder is not running (…)` と出る場合は、まず同じ名前のストリームエンコーダがセッションに定義され、URLの接続先とシークレットが設定済みかを確認します。括弧内は直近のエンコーダ追加の結果です（例: `the last add failed: ...`）。エンコーダの追加自体が失敗しているときは、その直前に `stream encoder id=…` のエラー行が出力され、解像度・フレームレート・プラン上限・Proモジュールの有無など理由が書かれています。エンコーダーの選択肢は、WindowsではOpenH264とMedia Foundation（OS側のエンコーダー。ドライバーが対応していればNVIDIA/AMD/Intelのハードウェアを使用）、macOSではOpenH264とVideoToolboxが表示されます。WindowsでMedia Foundationを選ぶと**エンコーダーデバイス**の選択欄が現れ、このマシンで利用できるMedia FoundationのH.264エンコーダー（GPUベンダーのハードウェアやOSのソフトウェアエンコーダー）を名前で明示的に選べます。「自動」はミキサーの既定順（NVIDIA→AMD→Intel→その他→ソフトウェア）に従います。選択したデバイスが使えない場合はそのまま配信開始がエラーになり、別のデバイスへ黙って切り替わることはありません。macOSのVideoToolboxはハードウェアエンコーダーを要求し、この解像度でハードウェアエンコーダーが無い場合は開始時にエラーになります（ソフトウェアエンコーダーは診断用の`EIVIZ_VT_ALLOW_SOFTWARE`を設定したときだけ使います）。参照フレーム数は1固定で、複雑度は速度と画質のトレードオフにマップされます。
 
 ## Multiview
 
@@ -73,9 +73,9 @@ description: セッションに保存される設定ウィンドウの項目
 - **WebSocket**: eivizネイティブのProtobuf制御API（既定ポート: 9400）。ループバック（127.0.0.1）以外へバインドする場合は認証トークンが必須です。
 - **ブラウザのOrigin制限**: WebブラウザからWebSocketに接続する場合は、環境変数`EIVIZ_API_ALLOWED_ORIGINS`に対象のOriginまたは`*`を指定する必要があります。
 
-## 詳細設定
+## プレビューウィンドウ数
 
-- **映像出力先ウィンドウの上限**: Preview、Program、Multiviewをリアルタイム表示するウィンドウ数の上限です（既定: 6）。設定欄の下部に現在の使用数が表示されます。この上限はDirectX 12環境でのみ適用されます。不要なウィンドウを閉じるとスロットが解放されます。
+プレビューウィンドウ数にホスト側の上限はありません。DirectX 12 では composition スワップチェーンに提示するため、以前の WPF 版にあった flip-model の同時数制限がありません。多数開くとGPU負荷は増えます。
 
 ## 環境設定（Preferences）
 

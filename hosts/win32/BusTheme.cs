@@ -1,5 +1,7 @@
-using System.Windows.Controls;
-using System.Windows.Media;
+using Microsoft.UI;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 using Eiviz.Host.Interop;
 
 namespace Eiviz.Host;
@@ -20,8 +22,8 @@ internal static class BusTheme
 
     public static SolidColorBrush ContrastText(Color background) =>
         0.2126 * background.R + 0.7152 * background.G + 0.0722 * background.B >= 140
-            ? new SolidColorBrush(Color.FromRgb(0x11, 0x11, 0x11))
-            : Brushes.White;
+            ? new SolidColorBrush(Color.FromArgb(255, 0x11, 0x11, 0x11))
+            : new SolidColorBrush(Colors.White);
 
     public static void Apply(
         SessionSettings settings,
@@ -37,7 +39,7 @@ internal static class BusTheme
         title.Foreground = ContrastText(color);
     }
 
-    public static Color ToMedia(RgbColor color) => Color.FromRgb(color.R, color.G, color.B);
+    public static Color ToMedia(RgbColor color) => Color.FromArgb(255, color.R, color.G, color.B);
 
     public static SolidColorBrush Brush(RgbColor color) => new(ToMedia(color));
 

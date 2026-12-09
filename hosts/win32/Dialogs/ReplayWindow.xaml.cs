@@ -1,11 +1,18 @@
+using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.Json.Nodes;
-using System.Windows;
-using System.Windows.Automation;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Threading;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.System;
+using Windows.UI;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 using Eiviz.Host.Preview;
@@ -25,8 +32,8 @@ public partial class ReplayWindow : Window
     private Session _session => ((App)Application.Current).Session;
     /// <summary>The window that opened the deck, for the messages it sends back.</summary>
     private readonly MainWindow? _main;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
-    private readonly List<SwapchainHost> _angleHosts = [];
+    private readonly DispatcherQueueTimer _timer;
+    private readonly List<VideoSurface> _angleHosts = [];
 
     /// <summary>
     /// Frames between presentations of an angle tile.
@@ -68,7 +75,7 @@ public partial class ReplayWindow : Window
     /// steps five times a second reads as a stopped clock; the position is known, so
     /// it is advanced by the elapsed time instead of waiting for the next tick.
     /// </summary>
-    private readonly DispatcherTimer _headerTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly DispatcherQueueTimer _headerTimer;
     private ulong _headerOut;
     private ulong _headerPosition;
     private long _headerAt;
@@ -142,16 +149,37 @@ public partial class ReplayWindow : Window
     public ReplayWindow(Session session, MainWindow? main = null)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        // WINUI: Width/Height/ShowInTaskbar/WindowStartupLocation came from the WPF window.
+        HostWindows.SetClientSize(this, 1600, 900);
+        HostWindows.SetShowInTaskbar(this, true);
+        // WINUI: the title was a binding in the WPF window, and Window.Title cannot be bound.
+        Title = Loc.T("replay.windowTitle");
+        // A deck is centred on the screen, not on the switcher: the main window is deliberately
+        // not its owner, so an operator can move the switcher over it.
+        HostWindows.CenterOnOwner(this, null);
+        // WINUI: the surfaces parent their child HWND to the window, so they have to know it
+        // before they first load.
+        LiveMonitor.OwnerWindow = this;
+        OutputMonitor.OwnerWindow = this;
         // The waveform doubles as the seek bar.
         Waveform.SeekRequested += OnWaveformSeek;
         Waveform.InRequested += OnWaveformMarkIn;
         Waveform.OutRequested += OnWaveformMarkOut;
+        _headerTimer = DispatcherQueue.CreateTimer();
+        _headerTimer.Interval = TimeSpan.FromMilliseconds(33);
+        _headerTimer.IsRepeating = true;
         _headerTimer.Tick += (_, _) => UpdateHeader();
         Closed += (_, _) => _headerTimer.Stop();
 
         _main = main;
-        Loaded += OnLoaded;
+        // WINUI: a WinUI window has no Loaded event; the root element carries one.
+        if (Content is FrameworkElement root)
+            root.Loaded += OnLoaded;
         Closed += OnClosed;
+        _timer = DispatcherQueue.CreateTimer();
+        _timer.Interval = TimeSpan.FromMilliseconds(200);
+        _timer.IsRepeating = true;
         _timer.Tick += (_, _) => Tick();
     }
 
@@ -161,7 +189,8 @@ public partial class ReplayWindow : Window
         RefreshExportModes();
         if (_replay is null)
         {
-            MessageBox.Show(this, Loc.T("replay.missing"), Title);
+            // WINUI: WinUI has no MessageBox; HostMessage keeps the same native dialog.
+            HostMessage.Show(this, Loc.T("replay.missing"), Title);
             Close();
             return;
         }
@@ -189,7 +218,7 @@ public partial class ReplayWindow : Window
         _headerTimer.Start();
     }
 
-    private void OnClosed(object? sender, EventArgs e)
+    private void OnClosed(object sender, WindowEventArgs args)
     {
         _timer.Stop();
         _headerTimer.Stop();
@@ -479,13 +508,14 @@ public partial class ReplayWindow : Window
         var clips = ReplayModel.Clips(_replay, _playlistId).Count;
         if (clips > 0)
         {
-            var answer = MessageBox.Show(
+            // WINUI: WinUI has no MessageBox; HostMessage keeps the same native dialog.
+            var answer = HostMessage.Show(
                 this,
                 Loc.Format("replay.playlistDeleteClips", clips),
                 Title,
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-            if (answer != MessageBoxResult.Yes)
+                HostMessageButtons.YesNo,
+                HostMessageIcon.Warning);
+            if (answer != HostMessageResult.Yes)
                 return;
         }
         ReplayModel.RemovePlaylist(_replay, _playlistId);
@@ -503,34 +533,34 @@ public partial class ReplayWindow : Window
     /// step, cue. A field being typed into keeps its own keys, so a name can contain an
     /// i or an o.
     /// </summary>
-    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    private void Window_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (Keyboard.FocusedElement is TextBox or ComboBox)
+        if (IsTyping())
             return;
         switch (e.Key)
         {
-            case Key.Space:
+            case VirtualKey.Space:
                 Play_Click(this, new RoutedEventArgs());
                 break;
-            case Key.I:
+            case VirtualKey.I:
                 MarkIn_Click(this, new RoutedEventArgs());
                 break;
-            case Key.O:
+            case VirtualKey.O:
                 MarkOut_Click(this, new RoutedEventArgs());
                 break;
-            case Key.L:
+            case VirtualKey.L:
                 Live_Click(this, new RoutedEventArgs());
                 break;
-            case Key.Left:
+            case VirtualKey.Left:
                 StepBack_Click(this, new RoutedEventArgs());
                 break;
-            case Key.Right:
+            case VirtualKey.Right:
                 StepForward_Click(this, new RoutedEventArgs());
                 break;
-            case Key.Enter:
+            case VirtualKey.Enter:
                 CueSelectedClip();
                 break;
-            case Key.Delete:
+            case VirtualKey.Delete:
                 ClipRemove_Click(this, new RoutedEventArgs());
                 break;
             default:
@@ -538,6 +568,13 @@ public partial class ReplayWindow : Window
         }
         e.Handled = true;
     }
+
+    /// <summary>
+    /// True while the keyboard belongs to a field that wants the character itself,
+    /// which also keeps a combo box's prefix search working.
+    /// </summary>
+    private bool IsTyping() =>
+        Content is FrameworkElement replayRoot && FocusManager.GetFocusedElement(replayRoot.XamlRoot) is TextBox or ComboBox;
 
     private void Tick()
     {
@@ -615,16 +652,19 @@ public partial class ReplayWindow : Window
             new("Angle", Loc.T("replay.exportAngle")),
             new("AllAngles", Loc.T("replay.exportAllAngles")),
         };
+        // WINUI: WinUI windows have no Owner, so the deck hands itself over and the window
+        // is shown with Activate.
         var window = new ReplayExportWindow(
             modes,
             BuildRequest,
             ExportFormat,
             () => [.. ExportAngles().Select(angle => (angle.Id, angle.Label))],
             () => _recording == true,
-            (body, label) => StartExport(body, label)) { Owner = this };
+            (body, label) => StartExport(body, label),
+            this);
         window.Closed += (_, _) => _exportWindow = null;
         _exportWindow = window;
-        window.Show();
+        window.Activate();
     }
 
     /// <summary>Hands one export body to the controller, which writes it in turn.</summary>
@@ -805,10 +845,10 @@ public partial class ReplayWindow : Window
         }
         // A state an operator cannot see is a state they will doubt. The record button
         // burns while it records, and the mark buttons light while a mark is open.
-        SetLit(RecordButton, _recording == true, Color.FromRgb(0xE0, 0x52, 0x52));
-        SetLit(MarkInButton, _markOpen, Color.FromRgb(0x7F, 0xD1, 0x4B));
-        SetLit(CancelMarkButton, _markOpen, Color.FromRgb(0xE0, 0x52, 0x52));
-        SetLit(LiveButton, _transport.Live, Color.FromRgb(0x7F, 0xD1, 0x4B));
+        SetLit(RecordButton, _recording == true, Color.FromArgb(255, 0xE0, 0x52, 0x52));
+        SetLit(MarkInButton, _markOpen, Color.FromArgb(255, 0x7F, 0xD1, 0x4B));
+        SetLit(CancelMarkButton, _markOpen, Color.FromArgb(255, 0xE0, 0x52, 0x52));
+        SetLit(LiveButton, _transport.Live, Color.FromArgb(255, 0x7F, 0xD1, 0x4B));
 
         // Waveform of the angle the operator is watching, with the marks on it. The
         // peaks come from the recording machine, so a Remote has none to draw.
@@ -958,7 +998,8 @@ public partial class ReplayWindow : Window
     private void UpdatePauseButton()
     {
         PlaylistPauseButton.Content = Loc.T(_transport.Playing ? "replay.pause" : "replay.resume");
-        PlaylistPauseButton.ToolTip = Loc.T(_transport.Playing ? "replay.pauseHint" : "replay.resumeHint");
+        // WINUI: WinUI has no ToolTip property; the attached ToolTipService carries it.
+        ToolTipService.SetToolTip(PlaylistPauseButton, Loc.T(_transport.Playing ? "replay.pauseHint" : "replay.resumeHint"));
     }
 
     /// <summary>
@@ -998,9 +1039,9 @@ public partial class ReplayWindow : Window
 
     private void RangeCell_LostFocus(object sender, RoutedEventArgs e) => CommitRange(sender as TextBox);
 
-    private void RangeCell_KeyDown(object sender, KeyEventArgs e)
+    private void RangeCell_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != Key.Enter)
+        if (e.Key != VirtualKey.Enter)
             return;
         CommitRange(sender as TextBox);
         e.Handled = true;
@@ -1091,17 +1132,19 @@ public partial class ReplayWindow : Window
         // Severity was carried by the mixer and ignored here. A recording that is losing most of
         // its frames keeps the programme picture correct — only the file is short — so without
         // colour the deck looks healthy while nothing usable is being written.
+        // WINUI: SetResourceReference/FindResource have no WinUI equivalent; ThemeLookup reads
+        // the same theme dictionaries from code.
         HealthText.Foreground = stats.Severity switch
         {
-            MixerNative.SeverityCritical => (Brush)FindResource("WarnForeground"),
-            MixerNative.SeverityWarning => (Brush)FindResource("HudForeground"),
-            _ => (Brush)FindResource("DimForeground"),
+            MixerNative.SeverityCritical => ThemeLookup.Brush("WarnForeground")!,
+            MixerNative.SeverityWarning => ThemeLookup.Brush("HudForeground")!,
+            _ => ThemeLookup.Brush("DimForeground")!,
         };
         // The timecode is what the operator watches while marking, so a critical problem is
         // repeated there and prefixed, rather than only tinting a line beneath it.
         var critical = stats.Severity == MixerNative.SeverityCritical;
-        var alarm = (Brush)FindResource("WarnForeground");
-        RecordTcText.Foreground = critical ? alarm : (Brush)FindResource("TextForeground");
+        var alarm = ThemeLookup.Brush("WarnForeground")!;
+        RecordTcText.Foreground = critical ? alarm : ThemeLookup.Brush("TextForeground")!;
         RecordTcLabel.Foreground = RecordTcText.Foreground;
         var prefix = Loc.T("replay.alarmPrefix");
         var body = RecordTcText.Text;
@@ -1180,7 +1223,7 @@ public partial class ReplayWindow : Window
             var selected = angle.Id == active;
             var button = new Button
             {
-                Style = (Style)FindResource("AngleButton"),
+                Style = FindResource("AngleButton") as Style,
                 Tag = angle.Id,
                 // The number is what an operator calls the camera, so it stays the large
                 // line; the name goes underneath it because hovering for a tooltip is not
@@ -1206,9 +1249,11 @@ public partial class ReplayWindow : Window
                     },
                 },
                 BorderThickness = new Thickness(selected ? 3 : 1),
-                BorderBrush = selected ? Brushes.LimeGreen : (Brush)FindResource("ButtonBorder"),
-                ToolTip = $"{index}: {angle.Label}",
+                // WINUI: Brushes.LimeGreen is WPF-only; the colour is the same.
+                BorderBrush = selected ? new SolidColorBrush(Colors.LimeGreen) : ThemeLookup.Brush("ButtonBorder")!,
             };
+            // WINUI: WinUI has no ToolTip property; the attached ToolTipService carries it.
+            ToolTipService.SetToolTip(button, $"{index}: {angle.Label}");
             button.Click += (sender, _) =>
             {
                 if (sender is Button { Tag: uint id })
@@ -1497,7 +1542,8 @@ public partial class ReplayWindow : Window
     /// </summary>
     internal void ApplySessionSettings()
     {
-        if (!IsLoaded)
+        // WINUI: a WinUI window has no IsLoaded; the root element reports it.
+        if (Content is not FrameworkElement root || !root.IsLoaded)
             return;
         var parsed = ReplayModel.Parse(_session);
         if (parsed is null)
@@ -1598,52 +1644,6 @@ public partial class ReplayWindow : Window
             Warn(Loc.T("replay.openSetupUnavailable"));
     }
 
-    /// <summary>
-    /// A replay deck is driven from the keyboard, so marking, transport and the
-    /// return to live all work anywhere in the window except where the operator is
-    /// typing.
-    /// </summary>
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
-    {
-        base.OnPreviewKeyDown(e);
-        if (e.Handled || IsTyping())
-            return;
-        switch (e.Key)
-        {
-            case Key.I:
-                MarkIn();
-                e.Handled = true;
-                break;
-            case Key.O:
-                MarkOut();
-                e.Handled = true;
-                break;
-            case Key.Space:
-                TogglePlay();
-                e.Handled = true;
-                break;
-            case Key.Left:
-                Step(-1);
-                e.Handled = true;
-                break;
-            case Key.Right:
-                Step(1);
-                e.Handled = true;
-                break;
-            case Key.L:
-                Live();
-                e.Handled = true;
-                break;
-        }
-    }
-
-    /// <summary>
-    /// True while the keyboard belongs to a field that wants the character itself,
-    /// which also keeps a combo box's prefix search working.
-    /// </summary>
-    private static bool IsTyping() =>
-        Keyboard.FocusedElement is TextBoxBase or ComboBox;
-
     private void CancelMark_Click(object sender, RoutedEventArgs e)
     {
         _inFrame = null;
@@ -1676,8 +1676,8 @@ public partial class ReplayWindow : Window
             MarkOut();
         _inFrame = frame ?? MarkUnknown;
         _markOpen = true;
-        SetLit(MarkInButton, true, Color.FromRgb(0x7F, 0xD1, 0x4B));
-        SetLit(CancelMarkButton, true, Color.FromRgb(0xE0, 0x52, 0x52));
+        SetLit(MarkInButton, true, Color.FromArgb(255, 0x7F, 0xD1, 0x4B));
+        SetLit(CancelMarkButton, true, Color.FromArgb(255, 0xE0, 0x52, 0x52));
         // A new Mark In starts a new range: the old Mark Out no longer applies.
         _outFrame = 0;
         var fps = ReplayModel.Fps(_replay, _session);
@@ -1865,7 +1865,7 @@ public partial class ReplayWindow : Window
     /// a playlist entry, so it is cued where it starts and then started, which is what "play this
     /// one" means when the operator points at it.
     /// </summary>
-    private void EventList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private void EventList_MouseDoubleClick(object sender, DoubleTappedRoutedEventArgs e)
     {
         if (EventList.SelectedItem is not EventRow row || _replay is null)
             return;
@@ -2093,7 +2093,7 @@ public partial class ReplayWindow : Window
         RefreshPlaylist();
     }
 
-    private void EventList_DoubleClick(object sender, MouseButtonEventArgs e) => AddSelectedEventToPlaylist();
+    private void EventList_DoubleClick(object sender, DoubleTappedRoutedEventArgs e) => AddSelectedEventToPlaylist();
 
     private void AddSelectedEventToPlaylist()
     {
@@ -2114,7 +2114,8 @@ public partial class ReplayWindow : Window
         var angleId = ReplayModel.ActiveAngle(_replay);
         if (angleId == 0)
         {
-            MessageBox.Show(this, Loc.T("replay.needAngle"), Title);
+            // WINUI: WinUI has no MessageBox; HostMessage keeps the same native dialog.
+            HostMessage.Show(this, Loc.T("replay.needAngle"), Title);
             return;
         }
         var clips = playlist["clips"] as JsonArray ?? new JsonArray();
@@ -2442,12 +2443,24 @@ public partial class ReplayWindow : Window
     private void Multiview_Click(object sender, RoutedEventArgs e)
     {
         _multiview = !_multiview;
-        AngleGridScroller.Visibility = _multiview ? Visibility.Visible : Visibility.Hidden;
-        // Hidden, not Collapsed: the picture still measures, so the row keeps its
-        // height and toggling does not resize the whole deck.
-        LiveBox.Visibility = _multiview ? Visibility.Hidden : Visibility.Visible;
-        SetLit(MultiviewButton, _multiview, Color.FromRgb(0x7F, 0xD1, 0x4B));
-        RefreshAngleGrid();
+        // WINUI: WinUI's Visibility has no Hidden. The cell is star-sized and both children
+        // fill it, so collapsing one keeps the row's height either way.
+        AngleGridScroller.Visibility = _multiview ? Visibility.Visible : Visibility.Collapsed;
+        LiveBox.Visibility = _multiview ? Visibility.Collapsed : Visibility.Visible;
+        SetLit(MultiviewButton, _multiview, Color.FromArgb(255, 0x7F, 0xD1, 0x4B));
+        if (_multiview)
+        {
+            RefreshAngleGrid();
+            return;
+        }
+        // The live swapchain sat hidden behind the angle grid; rebuild the monitor so
+        // the mixer presents into it again instead of leaving the last frame on screen.
+        LiveMonitor.ReleaseNative();
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            RetargetMonitors();
+            LiveMonitor.RefreshSize();
+        });
     }
 
     /// <summary>
@@ -2484,7 +2497,7 @@ public partial class ReplayWindow : Window
         ReplayMultiview.Apply(
             angles.Select(angle => angle.LiveSourceId).ToArray(),
             angles.Select(angle => angle.Label).ToArray());
-        var grid = new SwapchainHost
+        var grid = new VideoSurface
         {
             // A size up front, so the first layout has something to attach with: Loaded runs
             // before the canvas has measured its children, and an unattached surface is one the
@@ -2493,6 +2506,8 @@ public partial class ReplayWindow : Window
             Height = 360,
             Margin = new Thickness(0),
             PresentInterval = _session.Settings.ResolvedReplayPresentInterval(),
+            // WINUI: the surface parents its child HWND to the window it lives in.
+            OwnerWindow = this,
         };
         var monitorId = _session.NextMonitorId++;
         grid.Loaded += (_, _) => grid.RetargetMonitor(monitorId, ReplayMultiview.SceneId);
@@ -2500,7 +2515,8 @@ public partial class ReplayWindow : Window
         // Selecting an angle is a click on the grid: the tiles are drawn by the mixer and the
         // tally shows the active one, so the host only has to map a position back to an angle.
         var (columns, rows) = ReplayMultiview.GridFor(angles.Count);
-        var canvas = new Canvas { Background = Brushes.Transparent };
+        // WINUI: Brushes.Transparent is WPF-only; the colour is the same.
+        var canvas = new Canvas { Background = new SolidColorBrush(Colors.Transparent) };
         canvas.Children.Add(grid);
         canvas.SizeChanged += (_, _) => LayoutGrid(canvas, grid);
         // The grid owns a child window, so the click arrives on the grid, not on the canvas
@@ -2525,7 +2541,7 @@ public partial class ReplayWindow : Window
     /// The scene is 16:9 and the panel is whatever the deck gives it, so the surface is fitted
     /// inside the panel rather than stretched to fill it. Stretching would distort every tile.
     /// </remarks>
-    private static void LayoutGrid(Canvas canvas, SwapchainHost grid)
+    private static void LayoutGrid(Canvas canvas, VideoSurface grid)
     {
         if (canvas.ActualWidth <= 0 || canvas.ActualHeight <= 0)
             return;
@@ -2569,7 +2585,7 @@ public partial class ReplayWindow : Window
             Warn(Refusal(Loc.T("replay.commandRefused")));
             return;
         }
-        SetLit(PlaylistLoopButton, _looping, Color.FromRgb(0x7F, 0xD1, 0x4B));
+        SetLit(PlaylistLoopButton, _looping, Color.FromArgb(255, 0x7F, 0xD1, 0x4B));
     }
 
     /// <summary>Stops the playlist where it is; the picture stays, so it can resume.</summary>
@@ -2620,7 +2636,7 @@ public partial class ReplayWindow : Window
     /// range, so the left end is the first recorded frame and the right end the newest
     /// one; a drag seeks, and the transport keeps its play state.
     /// </summary>
-    private void RecordingSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void RecordingSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         if (_sliderGuard || _replay is null)
             return;
@@ -2731,36 +2747,26 @@ public partial class ReplayWindow : Window
         var sourceLength = (ulong)sourceStride * height;
         if (sourceLength > (ulong)buffer.Length || sourceLength > int.MaxValue)
             return null;
-        var bitmap = new System.Windows.Media.Imaging.WriteableBitmap(
-            (int)width, (int)height, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null);
-        bitmap.Lock();
-        try
-        {
-            unsafe
-            {
-                var stride = bitmap.BackBufferStride;
-                var dst = new Span<byte>((byte*)bitmap.BackBuffer, stride * (int)height);
-                // The source's own stride, so a padded store does not slide the tile.
-                if (!ReplayUyvy.ToBgra(
-                        buffer.AsSpan(0, (int)sourceLength),
-                        (int)width, (int)height, dst, stride, (int)sourceStride))
-                    return null;
-            }
-            bitmap.AddDirtyRect(new System.Windows.Int32Rect(0, 0, (int)width, (int)height));
-        }
-        finally
-        {
-            // Unlock even when the conversion refused the buffers, or the bitmap stays
-            // locked and the next frame cannot write to it.
-            bitmap.Unlock();
-        }
-        return new System.Windows.Controls.Image
+        var bitmap = new WriteableBitmap((int)width, (int)height);
+        // WINUI: WinUI's WriteableBitmap has no BackBuffer/Lock; the converted pixels are
+        // written into its PixelBuffer, and the stride is the one BGRA implies.
+        using var pixels = bitmap.PixelBuffer.AsStream();
+        var stride = (int)width * 4;
+        var destination = new byte[stride * (int)height];
+        // The source's own stride, so a padded store does not slide the tile.
+        if (!ReplayUyvy.ToBgra(
+                buffer.AsSpan(0, (int)sourceLength),
+                (int)width, (int)height, destination, stride, (int)sourceStride))
+            return null;
+        pixels.Write(destination, 0, destination.Length);
+        bitmap.Invalidate();
+        return new Image
         {
             Source = bitmap,
             Width = AngleTileWidth,
             Height = AngleTileHeight,
             Margin = new Thickness(4),
-            Stretch = System.Windows.Media.Stretch.Uniform
+            Stretch = Stretch.Uniform
         };
     }
 
@@ -2812,8 +2818,8 @@ public partial class ReplayWindow : Window
         _inFrame = frame;
         _outFrame = 0;
         _markOpen = true;
-        SetLit(MarkInButton, true, Color.FromRgb(0x7F, 0xD1, 0x4B));
-        SetLit(CancelMarkButton, true, Color.FromRgb(0xE0, 0x52, 0x52));
+        SetLit(MarkInButton, true, Color.FromArgb(255, 0x7F, 0xD1, 0x4B));
+        SetLit(CancelMarkButton, true, Color.FromArgb(255, 0xE0, 0x52, 0x52));
         var fps = ReplayModel.Fps(_replay, _session);
         InTcText.Text = Stamp(frame, TransportRecording());
         OutTcText.Text = "--:--:--:--";
@@ -2849,7 +2855,7 @@ public partial class ReplayWindow : Window
         }
         var name = Loc.Format("replay.eventName", ReplayModel.Events(_replay).Count + 1);
         var markIn = _inFrame ?? MarkUnknown;
-        CreateEvent(TransportRecording(), markIn, frame, name);
+        CreateEvent(TransportRecording() ?? string.Empty, markIn, frame, name);
         _outFrame = frame;
         _markOpen = false;
         SetLit(MarkInButton, false, Colors.Transparent);
@@ -3007,11 +3013,13 @@ public partial class ReplayWindow : Window
             var active = milli == _speedMilli;
             button.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
             button.BorderThickness = new Thickness(active ? 2 : 1);
-            button.BorderBrush = active ? Brushes.LimeGreen : (Brush)FindResource("ButtonBorder");
+            // WINUI: Brushes.LimeGreen and FindResource are WPF-only; the colour and the key
+            // are the same.
+            button.BorderBrush = active ? new SolidColorBrush(Colors.LimeGreen) : ThemeLookup.Brush("ButtonBorder")!;
         }
     }
 
-    private void JogSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void JogSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         if (!HasLocalInFrame)
         {
@@ -3063,15 +3071,27 @@ public partial class ReplayWindow : Window
     private static void SetLit(Control control, bool lit, Color on)
     {
         control.BorderThickness = new Thickness(lit ? 2 : 1);
-        control.BorderBrush = lit ? new SolidColorBrush(on) : (Brush)control.FindResource("ButtonBorder");
+        // WINUI: FindResource has no WinUI equivalent; ThemeLookup reads the same dictionary.
+        control.BorderBrush = lit ? new SolidColorBrush(on) : ThemeLookup.Brush("ButtonBorder")!;
         control.FontWeight = lit ? FontWeights.Bold : FontWeights.Normal;
     }
 
     private void UpdatePlayButton()
     {
         PlayButton.Content = Loc.T(_transport.Playing ? "replay.pause" : "replay.play");
-        PlayButton.ToolTip = Loc.T(_transport.Playing ? "replay.pauseHint" : "replay.playHint");
+        // WINUI: WinUI has no ToolTip property; the attached ToolTipService carries it.
+        ToolTipService.SetToolTip(PlayButton, Loc.T(_transport.Playing ? "replay.pauseHint" : "replay.playHint"));
         RefreshSpeedButtons();
     }
+
+    /// <summary>
+    /// A style from the deck's own dictionary.
+    /// WINUI: a WinUI window has neither <c>Resources</c> nor <c>FindResource</c>, so the
+    /// deck's styles live on the root panel and are looked up through the content.
+    /// </summary>
+    private object? FindResource(string key) =>
+        Content is FrameworkElement root && root.Resources.TryGetValue(key, out var value)
+            ? value
+            : ThemeLookup.Resource(key);
 
 }

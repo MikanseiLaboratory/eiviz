@@ -1250,7 +1250,6 @@ impl Composer {
                 texture,
                 view,
                 packed: None,
-                packed_view: None,
                 width,
                 height,
                 layers,

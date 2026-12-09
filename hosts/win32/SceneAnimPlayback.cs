@@ -1,5 +1,5 @@
 using System.Text.Json;
-using System.Windows;
+using Microsoft.UI.Xaml;
 using Eiviz.Host.Interop;
 
 namespace Eiviz.Host;

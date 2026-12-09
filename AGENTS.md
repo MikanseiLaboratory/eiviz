@@ -11,7 +11,7 @@ https://github.com/MikanseiLaboratory/eiviz
 ### リポジトリ構成
 
 - `crates/`: 複数の実行入口から共有するRustクレート。`eiviz-mixer`が映像・音声合成のコア、`eiviz-control`が制御契約、`eiviz-api`がProtobuf/APIサーバー、`eiviz-replay`と`eiviz-pro-api`が境界クレートです。
-- `hosts/`: 実行入口。`win32`（WPF）、`macos`（SwiftUI）、`linux`（GUIは開発中）のGUIホストと、GUIを持たない`hosts/headless`（Rust、全OS対応のデーモンと`eivizctl`）があります。
+- `hosts/`: 実行入口。`win32`（WinUI 3）、`macos`（SwiftUI）、`linux`（GUIは開発中）のGUIホストと、GUIを持たない`hosts/headless`（Rust、全OS対応のデーモンと`eivizctl`）があります。
 - `packaging/`: インストーラとパッケージ用スクリプト。`scripts/`: 検証・ベンチマーク。`docs/`: 公式ドキュメント。
 
 ### キーとなる技術要素
@@ -26,10 +26,10 @@ https://github.com/MikanseiLaboratory/eiviz
   - しかし、クロスプラットフォームの保守性を優先するため、traitなどの抽象化は正しく使い、Rustのゼロコスト抽象化は出来る限り活用する必要があります。
 - UI部分/ホスト部
   - GUI/操作面は「ホスト」や「UI」と呼ばれており、OSごとに`hosts/`へ分かれています。GUIを持たない`hosts/headless`（Rust、全OS対応のデーモンと`eivizctl`）も同じ`hosts/`にあります。
-  - Windowsは`hosts/win32`（C# 14 + WPF）、macOSは`hosts/macos`（Swift 6 + SwiftUI）、Linuxは`hosts/linux`（開発中。Rust、gtk4-rsとVulkanを予定）。
+  - Windowsは`hosts/win32`（C# 14 + WinUI 3 / Windows App SDK）、macOSは`hosts/macos`（Swift 6 + SwiftUI）、Linuxは`hosts/linux`（開発中。Rust、gtk4-rsとVulkanを予定）。
   - 映像合成に関する処理や、操作・表示 に関係しない処理をここにおいてはいけません。headlessモードや分離に影響が出てパフォーマンスが悪化する恐れがある為です。
     - Windows
-      - DX12で実装されています。 将来的にVulkan APIも検討していますが、Linuxサポートの副産物でありメインストリームではありません。
+      - DX12が既定で、設定からVulkanも選択できます。UIへの提示は、DX12では`SwapChainPanel`（composition swapchain）、Vulkanでは子HWNDです。
     - macOS
       - Metalを活用しています。 Windowsと近い形での実装を狙い、UI/UXも出来るだけ同一になるように実装してください。
 - その他

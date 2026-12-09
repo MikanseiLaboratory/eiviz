@@ -6,8 +6,9 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
-using System.Windows;
-using System.Windows.Controls;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 
@@ -22,12 +23,14 @@ namespace Eiviz.Host.Dialogs;
 /// setting up four cameras should not have to hold a selection in their head while
 /// they change a dropdown.
 /// </summary>
-public partial class ReplaySettingsWindow : Window
+public partial class ReplaySettingsWindow : Window, IModalDialog
 {
     // The live document: App.ReplaceDocument swaps the Session object whenever the mixer reports a change, so a window that keeps the instance it was opened with writes its edits back into an outdated copy.
     private Session _session => ((App)Application.Current).Session;
     private readonly ObservableCollection<AngleRow> _angles = [];
     private readonly ObservableCollection<StorageRow> _storages = [];
+    /// <summary>WINUI: a WinUI window has no <c>Owner</c>, so the caller hands its owner over.</summary>
+    private readonly Window? _owner;
     private JsonObject? _replay;
     private bool _hasLimits;
     private uint _angleLimit;
@@ -37,9 +40,22 @@ public partial class ReplaySettingsWindow : Window
     /// <summary>Clips this window deleted at an angle row, by uid.</summary>
     private readonly HashSet<string> _deletedClips = [];
 
-    public ReplaySettingsWindow(Session session)
+    /// <summary>WPF's <c>DialogResult</c>; Replay Setup is opened modeless, so it stays null.</summary>
+    public bool? Result { get; set; }
+
+    public ReplaySettingsWindow(Session session, Window? owner = null)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        _owner = owner;
+        HostWindows.SetOwner(this, owner);
+        // WINUI: Width/Height/MinWidth/MinHeight came from the WPF window; WinUI has no minimum size.
+        HostWindows.SetClientSize(this, 1140, 820);
+        // WINUI: the title was a binding in the WPF window, and Window.Title cannot be bound.
+        Title = Loc.T("replay.setupTitle");
+        HostWindows.CenterOnOwner(this, owner);
+        // WINUI: WinUI windows have no OnClosing override; AppWindow.Closing asks the same question.
+        AppWindow.Closing += OnClosing;
 
         RetentionBox.Items.Add(new ComboBoxItem { Content = Loc.T("replay.retentionStop"), Tag = "StopWhenFull" });
         RetentionBox.Items.Add(new ComboBoxItem { Content = Loc.T("replay.retentionOverwrite"), Tag = "Overwrite" });
@@ -387,28 +403,22 @@ public partial class ReplaySettingsWindow : Window
 
     // ---- storage rows -------------------------------------------------------------
 
-    private void AddStorageRow_Click(object sender, RoutedEventArgs e) => BrowseInto(null);
+    private async void AddStorageRow_Click(object sender, RoutedEventArgs e) => await BrowseInto(null);
 
-    private void BrowseStorageRow_Click(object sender, RoutedEventArgs e)
+    private async void BrowseStorageRow_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: StorageRow row })
-            BrowseInto(row);
+            await BrowseInto(row);
     }
 
     /// <summary>
     /// Asks for a folder the way every other path in the app is chosen. Picking one is
     /// the whole action: it either fills the row the button belongs to, or adds a row.
     /// </summary>
-    private void BrowseInto(StorageRow? row)
+    /// <remarks>WINUI: Microsoft.Win32.OpenFolderDialog is WPF-only; the host's picker is async.</remarks>
+    private async Task BrowseInto(StorageRow? row)
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog
-        {
-            Title = Loc.T("replay.pickStorage"),
-            Multiselect = false,
-        };
-        if (dialog.ShowDialog(this) != true)
-            return;
-        var path = dialog.FolderName.Trim();
+        var path = (await FilePicker.PickFolderAsync(this, Loc.T("replay.pickStorage")))?.Trim();
         if (string.IsNullOrWhiteSpace(path))
             return;
         if (_storages.Any(existing => !ReferenceEquals(existing, row)
@@ -527,13 +537,14 @@ public partial class ReplaySettingsWindow : Window
         var users = ClipsUsingAngle(row.Id);
         if (users > 0)
         {
-            var answer = MessageBox.Show(
+            // WINUI: WinUI has no MessageBox; HostMessage keeps the same native dialog.
+            var answer = HostMessage.Show(
                 this,
                 Loc.Format("replay.angleInUseDeleteClips", users),
                 Title,
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Warning);
-            if (answer != MessageBoxResult.OK)
+                HostMessageButtons.OkCancel,
+                HostMessageIcon.Warning);
+            if (answer != HostMessageResult.Ok)
                 return;
             RemoveClipsUsingAngle(row.Id);
         }
@@ -862,13 +873,14 @@ public partial class ReplaySettingsWindow : Window
             }
             if (stranded > 0)
             {
-                var answer = MessageBox.Show(
+                // WINUI: WinUI has no MessageBox; HostMessage keeps the same native dialog.
+                var answer = HostMessage.Show(
                     this,
                     Loc.Format("replay.orphanClips", stranded),
                     Title,
-                    MessageBoxButton.OKCancel,
-                    MessageBoxImage.Warning);
-                if (answer != MessageBoxResult.OK)
+                    HostMessageButtons.OkCancel,
+                    HostMessageIcon.Warning);
+                if (answer != HostMessageResult.Ok)
                     return;
                 foreach (var list in lists.OfType<JsonObject>())
                 {
@@ -914,7 +926,7 @@ public partial class ReplaySettingsWindow : Window
                     deletedClips: _deletedClips);
                 if (App.IsRemote)
                 {
-                    if (Owner is MainWindow main)
+                    if (_owner is MainWindow main)
                         main.RemoteMutate(deckMutation, Title);
                 }
                 else
@@ -927,7 +939,7 @@ public partial class ReplaySettingsWindow : Window
                 // A remote core owns the events and playlists too, so sending the whole
                 // document from this window would overwrite whatever another operator
                 // marked in the meantime. Only the settings travel.
-                if (Owner is MainWindow main)
+                if (_owner is MainWindow main)
                 {
                     main.RemoteMutate(
                         "{\"kind\":\"updateReplaySettings\",\"settings\":" + ReplayModel.SerializeSettings(_replay) + "}",
@@ -953,7 +965,7 @@ public partial class ReplaySettingsWindow : Window
         }
         _dirty = false;
         _deletedClips.Clear();
-        if (Owner is MainWindow owner)
+        if (_owner is MainWindow owner)
             owner.NotifyReplaySettingsApplied();
         RefreshFreeSpace();
         // The window stays open: an operator tuning four cameras should not have to
@@ -963,23 +975,28 @@ public partial class ReplaySettingsWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
-    protected override void OnClosing(CancelEventArgs e)
+    /// <summary>
+    /// Asks before throwing away edits when the window is closed.
+    /// </summary>
+    /// <remarks>WINUI: WinUI windows have no <c>OnClosing(CancelEventArgs)</c>; <c>AppWindow.Closing</c>
+    /// carries the same cancel flag.</remarks>
+    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs e)
     {
         if (_dirty)
         {
-            var answer = MessageBox.Show(
+            // WINUI: WinUI has no MessageBox; HostMessage keeps the same native dialog.
+            var answer = HostMessage.Show(
                 this,
                 Loc.T("replay.discardEdits"),
                 Loc.T("replay.settingsTitle"),
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-            if (answer != MessageBoxResult.Yes)
+                HostMessageButtons.YesNo,
+                HostMessageIcon.Warning);
+            if (answer != HostMessageResult.Yes)
             {
                 e.Cancel = true;
                 return;
             }
         }
-        base.OnClosing(e);
     }
 
     private void Refuse(string message) => StatusText.Text = message;

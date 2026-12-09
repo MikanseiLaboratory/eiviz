@@ -19,8 +19,6 @@ env:
   CARGO_INCREMENTAL: "0"
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-  NDI_SDK_URL: https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20SDK.exe
-  NDI_SDK_URL_MACOS: https://downloads.ndi.tv/SDK/NDI_SDK_Mac/Install_NDI_SDK_v6_Apple.pkg
   LLVM_VERSION: "20.1.8"
   MACOSX_DEPLOYMENT_TARGET: "14.0"
 
@@ -33,8 +31,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup NDI SDK and LLVM
-        uses: ./.github/actions/setup-ndi-windows
+      - name: Setup LLVM
+        uses: ./.github/actions/setup-llvm-windows
 
       - name: Setup ASIO SDK
         uses: ./.github/actions/setup-asio-windows
@@ -129,6 +127,19 @@ jobs:
       - name: Build host
         run: dotnet build eiviz.slnx -c Release
 
+      - name: Check the published app carries its compiled XAML
+        # The installer ships this publish output, not bin\. Publish used to leave the
+        # compiled pages behind, so every installed WinUI build died in MainWindow with
+        # "XAML parsing failed." while the same build run from bin\ worked. Nothing in CI
+        # looked at the artifact the installer ships, so it went out that way twice.
+        run: |
+          dotnet publish hosts\win32\Eiviz.Host.csproj -c Release -r win-x64 --self-contained true -o publish\ci-check
+          foreach ($name in @("Eiviz.Host.pri", "App.xbf", "MainWindow.xbf", "Themes\Theme.xbf")) {
+            if (-not (Test-Path (Join-Path "publish\ci-check" $name))) {
+              throw "Published output is missing $name; the installed app cannot load its windows"
+            }
+          }
+
   # The replay integration tests are not run here. They load a Pro module, which is
   # process-wide and permanent, so they only compile under debug_assertions; on a
   # shared runner they repeatedly exhaust their frame budgets (one waited 303 s on a
@@ -142,8 +153,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup NDI SDK
-        uses: ./.github/actions/setup-ndi-macos
+      - name: Setup libclang
+        uses: ./.github/actions/setup-clang-macos
 
       - name: Install Rust 1.97
         uses: dtolnay/rust-toolchain@stable
@@ -184,8 +195,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup NDI SDK
-        uses: ./.github/actions/setup-ndi-macos
+      - name: Setup libclang
+        uses: ./.github/actions/setup-clang-macos
 
       - name: Install Rust 1.97
         uses: dtolnay/rust-toolchain@stable
@@ -214,9 +225,9 @@ jobs:
         run: ./target/release/eiviz-headless validate --session hosts/headless/tests/fixtures/bars.eivz
 
       - name: Run headless on Metal without DYLD_LIBRARY_PATH
-        # The NDI setup action exports DYLD_LIBRARY_PATH, which hid a missing LC_RPATH
-        # on eiviz-headless and every packaged CLI. Unset it here: the installed binary
-        # must find libndi next to itself, not through the developer environment.
+        # The installed CLI must not depend on a developer environment. The old NDI
+        # setup exported DYLD_LIBRARY_PATH and hid a missing LC_RPATH; the transport is
+        # pure Rust now, so the binary must also not link libndi (checked below).
         run: |
           set -euo pipefail
           out="$(mktemp)"
@@ -315,6 +326,12 @@ jobs:
         # The macOS header and the Windows P/Invoke declarations are hand-written.
         # A rename or a new export must not compile in Rust while being invisible to a host.
         run: python3 scripts/check-abi.py
+
+      - name: Check the Windows theme dictionaries
+        # WinUI resolves {ThemeResource} against the dictionary for the active theme. A key
+        # that dictionary lacks is not a missing colour: the window fails to load, which
+        # reaches the operator as a startup crash with nothing in the log to say why.
+        run: python3 scripts/check-theme-dictionaries.py
 
       - name: Check every crate is rustfmt-clean
         # rustfmt is a single tool with a single answer, so it is asked once for the whole

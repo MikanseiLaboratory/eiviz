@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Windows.Data;
 
 namespace Eiviz.Host.I18n;
 
@@ -61,7 +60,7 @@ public static class Loc
         public string this[string key] => T(key);
 
         public void Refresh() =>
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(Binding.IndexerName));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
     }
 
     private static readonly Dictionary<string, string> En = new()
@@ -488,11 +487,6 @@ public static class Loc
         ["settings.ndiGpu"] = "Upload NDI on the ingest thread",
         ["settings.perfHelp"] = "When Upload NDI on the ingest thread is on, each received frame is uploaded to the GPU from a dedicated CPU thread. When it is off, the shared render thread does the transfer. ReBAR uses a Direct3D 12 optimization to write frames straight from the CPU into VRAM. Turn it off if you see flicker or tearing.",
         ["settings.rebarNote"] = "Even on a Resizable BAR system, GPU upload heaps may be unavailable — for example on Windows 11 before 24H2 — so this optimization cannot be used.",
-        ["settings.flipBudget"] = "Video output destination window limit",
-        ["settings.flipBudgetAuto"] = "Auto",
-        ["settings.flipBudgetHelp"] = "Real-time preview window limit (DirectX 12 only; Switcher uses 2 slots). Raising this limit may cause instability.",
-        ["settings.flipBudgetUsage"] = "In use: {0} / {1}",
-        ["msg.flipBudget"] = "Video output destination windows are at the limit. Close one and try again.",
         ["settings.omtCpu"] = "CPU (Recommended)",
         ["settings.omtGpu"] = "GPU",
         ["settings.omtExactDecode"] = "Exact GPU decode (bit-identical to CPU)",
@@ -569,7 +563,6 @@ public static class Loc
         ["settings.audioHelp"] = "This page chooses the headphone output device. Click the headphone icon on a Mixing Unit or Input meter to listen to it. None keeps the mix off the device. WASAPI and ASIO send it to a device; map Left/Right onto device channels.",
         ["settings.headphoneCopy"] = "Headphone copies the cued MU Bus",
         ["settings.showAdvanced"] = "Show Advanced Settings",
-        ["settings.advanced"] = "Advanced",
         ["settings.license"] = "License",
         ["settings.licenseTicket"] = "License ticket",
         ["settings.licenseInstall"] = "Install",
@@ -1342,11 +1335,6 @@ public static class Loc
         ["settings.ndiGpu"] = "NDIを取り込みスレッドでアップロード",
         ["settings.perfHelp"] = "「NDIを取り込みスレッドでアップロード」を有効にすると、専用スレッドでGPUへ転送して描画負荷を軽減します。ReBARはCPUからGPU VRAMへ直接書き込む高速化設定です。画面の乱れが生じる場合はオフにしてください。",
         ["settings.rebarNote"] = "※一部のWindows環境（24H2以前など）ではGPU upload heapsに非対応のため、ReBAR最適化が動作しない場合があります。",
-        ["settings.flipBudget"] = "映像出力先ウィンドウの上限",
-        ["settings.flipBudgetAuto"] = "自動",
-        ["settings.flipBudgetHelp"] = "リアルタイム表示を行うウィンドウ数の上限です（DirectX 12のみ。Switcher画面は2枠消費）。上限を増やすと動作が不安定になる場合があります。",
-        ["settings.flipBudgetUsage"] = "使用中 {0} / {1}",
-        ["msg.flipBudget"] = "プレビューウィンドウの表示上限に達しました。不要なウィンドウを閉じてください。",
         ["settings.omtCpu"] = "CPU（推奨）",
         ["settings.omtGpu"] = "GPU",
         ["settings.omtExactDecode"] = "GPUデコード（CPUと同一の画素）",
@@ -1423,7 +1411,6 @@ public static class Loc
         ["settings.audioHelp"] = "ヘッドホンの出力デバイスを選びます。メーターのヘッドホンアイコンを押すと、そのMixing UnitまたはInputの音が出ます。Noneはデバイスへ送りません。WASAPIとASIOはデバイスへ送り、Left/Rightをチャンネルへ割り当てます。",
         ["settings.headphoneCopy"] = "ヘッドホンはCUE中のMU Busをコピー",
         ["settings.showAdvanced"] = "詳細設定を表示",
-        ["settings.advanced"] = "詳細",
         ["settings.license"] = "ライセンス",
         ["settings.licenseTicket"] = "ライセンスチケット",
         ["settings.licenseInstall"] = "適用",
@@ -1637,8 +1624,6 @@ public static class Loc
         ["action.Mutate session"] = "セッションの変更",
     };
 }
-
-
 
 
 

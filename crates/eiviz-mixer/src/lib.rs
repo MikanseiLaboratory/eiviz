@@ -435,6 +435,17 @@ impl LiveReceiver {
         }
     }
 
+    /// Pull the full NDI stream forward for a take that is about to change
+    /// program, so the receiver can switch before the first program frame.
+    fn boost_full(&self, duration: std::time::Duration) {
+        #[cfg(any(windows, target_os = "macos"))]
+        if let Self::Ndi(receiver) = self {
+            receiver.boost_full(duration);
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let _ = (self, duration);
+    }
+
     fn source_status(&self) -> (bool, bool, String) {
         match self {
             Self::Omt(receiver) => (
@@ -612,16 +623,6 @@ impl OutputHandle {
             Self::Stream(output) => lock_stream(output)
                 .submit_audio(crate::pro::audio_frame(packet))
                 .map_err(|error| error.message),
-        }
-    }
-
-    fn ndi_audio_first(&self) -> bool {
-        match self {
-            Self::Omt(_) => false,
-            #[cfg(any(windows, target_os = "macos"))]
-            Self::Ndi(_) => true,
-            Self::Pro(_) => false,
-            Self::Stream(_) => false,
         }
     }
 }
@@ -954,6 +955,14 @@ pub(crate) fn send_gpu_and_wait_timeout(
         Ok(code) => code,
         Err(code) => code,
     }
+}
+
+/// A detach is teardown, not work. When there is no mixer left, the mixer took every
+/// surface with it, so "not created" describes the state the caller asked for rather
+/// than a failure. Hosts detach from window-close and view-teardown paths, and the
+/// Windows host used to turn this code into an unhandled exception on exit.
+fn teardown_result(code: i32) -> i32 {
+    if code == ERR_NOT_CREATED { OK } else { code }
 }
 
 pub(crate) fn set_error(telemetry: &Mutex<Telemetry>, message: impl Into<String>) {
@@ -2547,21 +2556,63 @@ pub(crate) fn take_cut_to(unit: &mut LiveUnit, swap: bool, incoming: u64) {
     unit.frozen_preview = None;
 }
 
+/// How long a take keeps NDI inputs at full quality from the moment it is issued.
+const TAKE_FULL_BOOST: std::time::Duration = std::time::Duration::from_millis(3000);
+
+/// Ask the NDI receivers under `source` for the full stream now. A take calls
+/// this before it changes program, so the switch starts before the first
+/// program frame instead of after the PGM role reaches the receive thread.
+fn boost_take_quality(shared: &Shared, source: u64) {
+    let mut inputs = Vec::new();
+    collect_take_inputs(shared, source, &mut inputs, 0);
+    for id in inputs {
+        if let Some(receiver) = shared.receivers.get(&id) {
+            receiver.boost_full(TAKE_FULL_BOOST);
+        }
+    }
+}
+
+fn collect_take_inputs(shared: &Shared, source: u64, out: &mut Vec<u64>, depth: usize) {
+    if source == 0 || depth > 8 {
+        return;
+    }
+    if crate::abi::is_scene(source) {
+        if let Some(spec) = shared.scenes.get(&source) {
+            for layer in spec.layers.iter() {
+                collect_take_inputs(shared, layer.source_id, out, depth + 1);
+            }
+        }
+        return;
+    }
+    if crate::abi::is_multiview(source) || crate::abi::mixing_unit_from_source(source).is_some() {
+        return;
+    }
+    out.push(source);
+}
+
 /// GPU CUT. ControlService calls this; the C ABI entry goes through ControlService.
 pub(crate) fn unit_cut_inner(unit_id: u64, swap: u32, incoming_source: u64) -> i32 {
     with_mixer(|mixer| {
         let mut shared = mixer.shared.lock_or_recover();
+        let incoming = {
+            let Some(unit) = shared.units.get(&unit_id) else {
+                return ERR_INVALID_ARGUMENT;
+            };
+            if incoming_source == INCOMING_PREVIEW {
+                live_incoming(unit)
+            } else {
+                resolve_incoming(
+                    incoming_source,
+                    unit.state.preview_source,
+                    unit.state.program_source,
+                )
+            }
+        };
+        // Start the full-stream switch before the cut lands, not on the frame
+        // after PGM.
+        boost_take_quality(&shared, incoming);
         let Some(unit) = shared.units.get_mut(&unit_id) else {
             return ERR_INVALID_ARGUMENT;
-        };
-        let incoming = if incoming_source == INCOMING_PREVIEW {
-            live_incoming(unit)
-        } else {
-            resolve_incoming(
-                incoming_source,
-                unit.state.preview_source,
-                unit.state.program_source,
-            )
         };
         take_cut_to(unit, swap != 0, incoming);
         shared.compose_dirty = true;
@@ -2606,6 +2657,19 @@ pub(crate) fn unit_auto_inner(
     with_mixer(|mixer| {
         let mut shared = mixer.shared.lock_or_recover();
         let start_frame = shared.composed_frame;
+        let incoming = {
+            let Some(unit) = shared.units.get(&unit_id) else {
+                return ERR_INVALID_ARGUMENT;
+            };
+            resolve_incoming(
+                incoming_source,
+                unit.state.preview_source,
+                unit.state.program_source,
+            )
+        };
+        // Request the full stream when the transition is issued, so the
+        // switch can finish before the incoming reaches PGM.
+        boost_take_quality(&shared, incoming);
         let Some(unit) = shared.units.get_mut(&unit_id) else {
             return ERR_INVALID_ARGUMENT;
         };
@@ -2625,11 +2689,6 @@ pub(crate) fn unit_auto_inner(
         unit.state.softness = softness;
         unit.state.param = param;
         let keep = keep_preview != 0;
-        let incoming = resolve_incoming(
-            incoming_source,
-            unit.state.preview_source,
-            unit.state.program_source,
-        );
         let incoming_locked = keep || incoming_source != INCOMING_PREVIEW;
         if incoming_locked {
             unit.frozen_preview = Some(incoming);
@@ -3030,7 +3089,7 @@ fn mixer_unit_detach_native_ffi(unit_id: u64, kind: u32, native_kind: u32, handl
     let Ok(surface) = NativeSurface::parse(native_kind, handle) else {
         return ERR_INVALID_ARGUMENT;
     };
-    send_gpu_and_wait_timeout(
+    teardown_result(send_gpu_and_wait_timeout(
         |mixer, reply| {
             if mixer
                 .cmds
@@ -3047,7 +3106,7 @@ fn mixer_unit_detach_native_ffi(unit_id: u64, kind: u32, native_kind: u32, handl
             OK
         },
         Duration::from_secs(2),
-    )
+    ))
 }
 
 #[unsafe(no_mangle)]
@@ -3165,7 +3224,7 @@ pub extern "C" fn mixer_detach_monitor(monitor_id: u64) -> i32 {
 }
 
 fn mixer_detach_monitor_ffi(monitor_id: u64) -> i32 {
-    send_gpu_and_wait(|mixer, reply| {
+    teardown_result(send_gpu_and_wait(|mixer, reply| {
         if mixer
             .cmds
             .send(GpuCmd::DetachMonitor { monitor_id, reply })
@@ -3174,7 +3233,7 @@ fn mixer_detach_monitor_ffi(monitor_id: u64) -> i32 {
             return ERR_DEVICE;
         }
         OK
-    })
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -8792,6 +8851,71 @@ mod tests {
                 ERR_INVALID_ARGUMENT
             );
         }
+    }
+
+    /// Closing a window detaches its surfaces even when the mixer has already been
+    /// destroyed. Nothing is attached at that point, which is exactly the state the
+    /// caller asked for, so the detach has to read as done: the Windows host used to
+    /// turn this code into an unhandled exception while it exited.
+    #[test]
+    #[serial(mixer)]
+    fn detach_without_a_mixer_is_teardown_that_already_happened() {
+        mixer_destroy();
+        assert_eq!(mixer_detach_monitor(1), OK);
+        #[cfg(windows)]
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_WIN32_HWND, 1),
+            OK
+        );
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_APPKIT_NSVIEW, 1),
+            OK
+        );
+    }
+
+    /// Only teardown is allowed to be quiet. A surface the mixer cannot name, and a
+    /// missing handle, stay argument errors so a broken host still hears about it.
+    #[test]
+    fn detach_still_rejects_a_surface_it_cannot_name() {
+        mixer_destroy();
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, 99, 1),
+            ERR_INVALID_ARGUMENT
+        );
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_WIN32_HWND, 0),
+            ERR_INVALID_ARGUMENT
+        );
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_WIN32_HWND, 1),
+            ERR_INVALID_ARGUMENT
+        );
+    }
+
+    /// A host that retries its teardown detaches a surface the render thread never
+    /// attached, twice, and must be told both times that there is nothing left.
+    #[cfg(windows)]
+    #[test]
+    #[serial(mixer)]
+    fn detach_repeatedly_with_a_live_mixer_succeeds() {
+        mixer_destroy();
+        assert_eq!(mixer_create(0, 60, 1), OK);
+        for _ in 0..2 {
+            assert_eq!(
+                mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_WIN32_HWND, 1),
+                OK
+            );
+            assert_eq!(mixer_detach_monitor(1), OK);
+        }
+        mixer_destroy();
+        // The same calls after the mixer is gone are the shutdown path the log showed.
+        assert_eq!(
+            mixer_unit_detach_native(1, OUTPUT_PROGRAM, NATIVE_WIN32_HWND, 1),
+            OK
+        );
+        assert_eq!(mixer_detach_monitor(1), OK);
     }
 
     fn last_error_text() -> String {

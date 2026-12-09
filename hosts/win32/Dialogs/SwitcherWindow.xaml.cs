@@ -1,11 +1,17 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
+using Microsoft.UI;
+using Microsoft.UI.Input;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 using Eiviz.Host;
 using Eiviz.Host.I18n;
 using Eiviz.Host.Interop;
 using Eiviz.Host.Preview;
+using CommunityToolkit.WinUI.Controls;
 
 namespace Eiviz.Host.Dialogs;
 
@@ -18,36 +24,50 @@ public partial class SwitcherWindow : Window
     private readonly Dictionary<ulong, SceneThumb> _thumbs = [];
     private ListFilter _sceneFilter = ListFilter.All;
 
-    public SwitcherWindow(MixingUnitEntry unit)
+    public SwitcherWindow(MixingUnitEntry unit, Window? owner = null)
     {
         InitializeComponent();
         _unit = unit;
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 1280, 720);
+        HostWindows.CenterOnOwner(this, owner);
         Title = unit.Name;
         TitleText.Text = unit.Name;
         PreviewAspect.RatioWidth = unit.Width;
         PreviewAspect.RatioHeight = unit.Height;
         ProgramAspect.RatioWidth = unit.Width;
         ProgramAspect.RatioHeight = unit.Height;
+        // WINUI: the Vulkan path parents the surface's child HWND to the window that hosts it.
+        PreviewHost.OutputKind = MixerNative.OutputPreview;
+        PreviewHost.OwnerWindow = this;
+        ProgramHost.OwnerWindow = this;
         RebuildSceneTabs();
         RebuildScenes();
         RebuildTransitions();
         RebuildOverlays();
-        SceneScroll.ScrollChanged += (_, _) => ApplyThumbSubscriptions();
+        // WINUI: WinUI's ScrollViewer reports ViewChanged where WPF raised ScrollChanged.
+        SceneScroll.ViewChanged += (_, _) => ApplyThumbSubscriptions();
         OnTopBox.IsChecked = unit.AlwaysOnTop;
         ApplyTopmost();
-        Loaded += (_, _) =>
+        // WINUI: Window.Loaded has no WinUI equivalent; the root panel's Loaded runs once the
+        // window is up, which is when the WPF handler ran.
+        if (Content is FrameworkElement root)
         {
-            ApplyBusColors();
-            RefreshBusTitles();
-            RefreshSceneThumbs();
-            if (HostRole.IsRemote && Application.Current.MainWindow is MainWindow main)
-                main.BindPreviewProgramSurfaces(PreviewHost, ProgramHost, unit.Id);
-            else
+            root.Loaded += (_, _) =>
             {
-                PreviewHost.RetargetUnit(unit.Id, MixerNative.OutputPreview);
-                ProgramHost.RetargetUnit(unit.Id, MixerNative.OutputProgram);
-            }
-        };
+                ApplyBusColors();
+                RefreshBusTitles();
+                RefreshSceneThumbs();
+                if (HostRole.IsRemote && (Application.Current as App)?.MainWindow is MainWindow main)
+                    main.BindPreviewProgramSurfaces(PreviewHost, ProgramHost, unit.Id);
+                else
+                {
+                    PreviewHost.RetargetUnit(unit.Id, MixerNative.OutputPreview);
+                    ProgramHost.RetargetUnit(unit.Id, MixerNative.OutputProgram);
+                }
+            };
+        }
         Closed += (_, _) =>
         {
             PreviewHost.ReleaseNative();
@@ -56,6 +76,10 @@ public partial class SwitcherWindow : Window
                 thumb.Host.SetWanted(false);
             _thumbs.Clear();
         };
+        // WINUI: the Slider's thumb marks pointer events handled, so the XAML handler does not
+        // always see the release that ends a T-bar move. Adding it with handledEventsToo keeps
+        // FinishTBar running (it is idempotent).
+        TBar.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => TransitionBarLogic.Finish(TBar, ref _tbarLatching, ref _tbarLocked)), true);
     }
 
     public ulong UnitId => _unit.Id;
@@ -68,8 +92,11 @@ public partial class SwitcherWindow : Window
 
     internal void ApplyTopmost()
     {
-        Topmost = _unit.AlwaysOnTop;
-        Owner = _unit.AlwaysOnTop ? Application.Current.MainWindow : null;
+        HostWindows.SetTopmost(this, _unit.AlwaysOnTop);
+        // WINUI: HostWindows.SetOwner cannot un-parent (WinUI has no Owner property), so the
+        // window is only owned while it is meant to follow the main window.
+        if (_unit.AlwaysOnTop)
+            HostWindows.SetOwner(this, (Application.Current as App)?.MainWindow);
     }
 
     private Session Session => ((App)Application.Current).Session;
@@ -108,7 +135,7 @@ public partial class SwitcherWindow : Window
         OverlayTogglePanel.Children.Clear();
         if (Session.Overlays.Count == 0)
             return;
-        var main = Application.Current.MainWindow as MainWindow;
+        var main = (Application.Current as App)?.MainWindow as MainWindow;
         foreach (var slot in Session.Overlays)
         {
             var name = slot.DisplayName(Session);
@@ -145,17 +172,19 @@ public partial class SwitcherWindow : Window
         {
             Content = label,
             Height = 20,
+            // WINUI: WinUI's default button minimum would raise the WPF heights.
+            MinHeight = 0,
             FontSize = 11,
             FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
             Margin = new Thickness(1, 0, 1, 2),
             Padding = new Thickness(2, 0, 2, 0),
-            Foreground = on ? Brushes.White : Brushes.Silver,
-            Background = Brushes.Transparent,
+            Foreground = new SolidColorBrush(on ? Colors.White : Colors.Silver),
+            Background = new SolidColorBrush(Colors.Transparent),
             BorderBrush = on
                 ? BusTheme.PreviewBrush(Session.Settings)
-                : Brushes.Transparent,
-            BorderThickness = new Thickness(0, 0, 0, 2),
-            Cursor = Cursors.Hand
+                : new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0, 0, 0, 2)
+            // WINUI: WPF's Cursor = Cursors.Hand has no public WinUI equivalent.
         };
         button.Click += (_, _) =>
         {
@@ -173,20 +202,21 @@ public partial class SwitcherWindow : Window
             ?? Session.Scenes.FirstOrDefault();
         if (scene is null)
             return;
-        var dialog = new SceneAnimWindow(scene, persist: true) { Owner = this };
-        dialog.Show();
+        var dialog = new SceneAnimWindow(scene, true, this);
+        HostWindows.SetOwner(dialog, this);
+        dialog.Activate();
     }
 
-    private void ManageScenes_Click(object sender, RoutedEventArgs e)
+    private async void ManageScenes_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SwitcherScenesWindow(_unit, Session) { Owner = this };
-        if (dialog.ShowDialog() == true)
+        var dialog = new SwitcherScenesWindow(this, _unit, Session);
+        if (await ModalHost.ShowAsync(this, dialog) == true)
             RebuildScenes();
     }
 
     private void OpenOverlay_Click(object sender, RoutedEventArgs e)
     {
-        if (Application.Current.MainWindow is MainWindow main)
+        if ((Application.Current as App)?.MainWindow is MainWindow main)
             main.OpenOverlayFor(_unit);
     }
 
@@ -239,14 +269,14 @@ public partial class SwitcherWindow : Window
         var label = new TextBlock
         {
             Text = scene.Name,
-            Foreground = Brushes.White,
+            Foreground = new SolidColorBrush(Colors.White),
             FontSize = 11,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
         var titleBar = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x33, 0x33, 0x33)),
+            Background = new SolidColorBrush(Color.FromArgb(255, 0x33, 0x33, 0x33)),
             Padding = new Thickness(6, 3, 6, 3)
         };
         titleBar.Child = label;
@@ -256,11 +286,11 @@ public partial class SwitcherWindow : Window
             Height = 104,
             Margin = new Thickness(0, 0, 8, 8),
             BorderThickness = new Thickness(2),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x55)),
-            Background = new SolidColorBrush(Color.FromRgb(0x11, 0x11, 0x11)),
-            Cursor = Cursors.Hand,
+            BorderBrush = new SolidColorBrush(Color.FromArgb(255, 0x55, 0x55, 0x55)),
+            Background = new SolidColorBrush(Color.FromArgb(255, 0x11, 0x11, 0x11)),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top
+            // WINUI: WPF's Cursor = Cursors.Hand has no public WinUI equivalent.
         };
         var expanded = new StackPanel();
         expanded.Children.Add(titleBar);
@@ -268,13 +298,15 @@ public partial class SwitcherWindow : Window
         var collapsedLabel = new TextBlock
         {
             Text = scene.Name,
-            Foreground = Brushes.White,
+            Foreground = new SolidColorBrush(Colors.White),
             FontSize = 12,
-            LayoutTransform = new RotateTransform(-90)
+            // WINUI: WinUI has no LayoutTransform, so the label is rotated after layout
+            // instead of before. The Viewbox therefore sees the unrotated size.
+            RenderTransform = new RotateTransform { Angle = -90 }
         };
         var collapsed = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x33, 0x33, 0x33)),
+            Background = new SolidColorBrush(Color.FromArgb(255, 0x33, 0x33, 0x33)),
             Visibility = Visibility.Collapsed,
             Child = new Viewbox
             {
@@ -287,8 +319,12 @@ public partial class SwitcherWindow : Window
         root.Children.Add(expanded);
         root.Children.Add(collapsed);
         chrome.Child = root;
-        chrome.PreviewMouseRightButtonDown += (_, e) =>
+        // WINUI: WPF's PreviewMouseRightButtonDown has no WinUI equivalent; the press is
+        // filtered on the right button instead.
+        chrome.PointerPressed += (_, e) =>
         {
+            if (!e.GetCurrentPoint(chrome).Properties.IsRightButtonPressed)
+                return;
             if (HostRole.IsRemote)
             {
                 e.Handled = true;
@@ -298,25 +334,25 @@ public partial class SwitcherWindow : Window
             if (_thumbs.TryGetValue(scene.Id, out var live))
                 ApplyCollapsed(live, scene);
             ApplyThumbSubscriptions();
-            if (Application.Current.MainWindow is MainWindow main)
+            if ((Application.Current as App)?.MainWindow is MainWindow main)
                 main.NotifySceneTilesFromSwitcher();
             e.Handled = true;
         };
-        chrome.MouseLeftButtonUp += (_, _) => PreviewScene(scene.Id);
-        titleBar.MouseLeftButtonDown += (_, e) =>
+        chrome.PointerReleased += (_, e) =>
         {
-            if (e.ClickCount >= 2)
-            {
-                if (Application.Current.MainWindow is MainWindow main)
-                    main.EditSceneFromSwitcher(scene);
-                e.Handled = true;
-            }
-        };
-        collapsed.MouseLeftButtonDown += (_, e) =>
-        {
-            if (e.ClickCount < 2)
+            if (e.GetCurrentPoint(chrome).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased)
                 return;
-            if (Application.Current.MainWindow is MainWindow main)
+            PreviewScene(scene.Id);
+        };
+        titleBar.DoubleTapped += (_, e) =>
+        {
+            if ((Application.Current as App)?.MainWindow is MainWindow main)
+                main.EditSceneFromSwitcher(scene);
+            e.Handled = true;
+        };
+        collapsed.DoubleTapped += (_, e) =>
+        {
+            if ((Application.Current as App)?.MainWindow is MainWindow main)
                 main.EditSceneFromSwitcher(scene);
             e.Handled = true;
         };
@@ -387,7 +423,7 @@ public partial class SwitcherWindow : Window
                     ? BusTheme.Program(Session.Settings)
                     : scene.GpuId == previewId
                         ? BusTheme.Preview(Session.Settings)
-                        : Color.FromRgb(0x33, 0x33, 0x33);
+                        : Color.FromArgb(255, 0x33, 0x33, 0x33);
                 collapsedBorder.Background = scene.GpuId == programId || scene.GpuId == previewId
                     ? new SolidColorBrush(Color.FromArgb(80, color.R, color.G, color.B))
                     : new SolidColorBrush(color);
@@ -430,10 +466,9 @@ public partial class SwitcherWindow : Window
             var preset = Session.Transitions[i];
             var selected = index == _tbarPresetIndex;
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-            var fire = new Button { Content = "TAKE", Width = 48, Height = 22, Margin = new Thickness(4, 0, 0, 0), FontSize = 11 };
+            var fire = new Button { Content = "TAKE", Width = 48, Height = 22, MinHeight = 0, Margin = new Thickness(4, 0, 0, 0), FontSize = 11 };
             fire.Click += (_, e) =>
             {
-                e.Handled = true;
                 _tbarPresetIndex = index;
                 FirePreset(preset);
                 RebuildTransitions();
@@ -444,17 +479,17 @@ public partial class SwitcherWindow : Window
             {
                 BorderBrush = selected
                     ? BusTheme.PreviewBrush(Session.Settings)
-                    : new SolidColorBrush(Color.FromRgb(0x44, 0x44, 0x44)),
+                    : new SolidColorBrush(Color.FromArgb(255, 0x44, 0x44, 0x44)),
                 BorderThickness = new Thickness(1),
-                Background = new SolidColorBrush(Color.FromRgb(0x22, 0x22, 0x22)),
+                Background = new SolidColorBrush(Color.FromArgb(255, 0x22, 0x22, 0x22)),
                 Padding = new Thickness(6, 4, 6, 4),
                 Child = new TextBlock
                 {
                     Text = $"{preset.Label}  {preset.DurationValue}{(preset.DurationUnit == MixerNative.DurationMs ? "ms" : "f")}",
-                    Foreground = Brushes.White
+                    Foreground = new SolidColorBrush(Colors.White)
                 }
             };
-            label.MouseLeftButtonDown += (_, _) =>
+            label.PointerPressed += (_, _) =>
             {
                 _tbarPresetIndex = index;
                 RebuildTransitions();
@@ -466,62 +501,21 @@ public partial class SwitcherWindow : Window
 
     private void FirePreset(TransitionPreset preset)
     {
-        if (preset.Kind == MixerNative.TransitionCut || preset.DurationValue <= 1)
-            MixerApply.Cut(_unit.Id, preset.Swap);
-        else
-            preset.ApplyAuto(_unit.Id, _unit);
+        TransitionBarLogic.Fire(_unit, preset);
         RefreshBusTitles();
         RefreshSceneThumbs();
     }
 
-    private TransitionPreset TbarPreset()
-    {
-        if (Session.Transitions.Count == 0)
-            return new TransitionPreset { Kind = MixerNative.TransitionCut, Swap = true };
-        var index = Math.Clamp(_tbarPresetIndex, 0, Session.Transitions.Count - 1);
-        return Session.Transitions[index];
-    }
+    private void TBar_ValueChanged(object sender, RangeBaseValueChangedEventArgs e) =>
+        TransitionBarLogic.OnValueChanged(
+            e.NewValue, TBar, _unit, Session.Transitions, _tbarPresetIndex,
+            ref _tbarLatching, ref _tbarLocked);
 
-    private void TBar_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_tbarLatching)
-            return;
-        if (_tbarLocked)
-        {
-            if (e.NewValue < 1)
-            {
-                _tbarLatching = true;
-                TBar.Value = 1;
-                _tbarLatching = false;
-            }
-            return;
-        }
-        var mix = (float)e.NewValue;
-        if (mix >= 0.999f)
-        {
-            _tbarLocked = true;
-            _tbarLatching = true;
-            TBar.Value = 1;
-            _tbarLatching = false;
-            MixerApply.Cut(_unit.Id, TbarPreset().Swap);
-            return;
-        }
-        MixerApply.SetMix(_unit.Id, mix, TbarPreset());
-    }
+    private void TBar_MouseUp(object sender, PointerRoutedEventArgs e) =>
+        TransitionBarLogic.Finish(TBar, ref _tbarLatching, ref _tbarLocked);
 
-    private void TBar_MouseUp(object sender, MouseButtonEventArgs e) => FinishTBar();
-
-    private void TBar_LostMouseCapture(object sender, MouseEventArgs e) => FinishTBar();
-
-    private void FinishTBar()
-    {
-        if (!_tbarLocked)
-            return;
-        _tbarLatching = true;
-        TBar.Value = 0;
-        _tbarLatching = false;
-        _tbarLocked = false;
-    }
+    private void TBar_LostMouseCapture(object sender, PointerRoutedEventArgs e) =>
+        TransitionBarLogic.Finish(TBar, ref _tbarLatching, ref _tbarLocked);
 
     private void RefreshBusTitles()
     {

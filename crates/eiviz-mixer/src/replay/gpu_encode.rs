@@ -410,6 +410,7 @@ pub fn reset() {
 
 /// Test and health access: lanes currently alive. Zero after a reset until the next
 /// recording prepares an angle again.
+#[cfg(test)]
 pub fn lane_count() -> usize {
     QUEUES
         .get()
@@ -423,6 +424,7 @@ pub fn lane_count() -> usize {
 }
 
 /// Test and health access: angle rings currently held.
+#[cfg(test)]
 pub fn ring_count() -> usize {
     ANGLES
         .lock()

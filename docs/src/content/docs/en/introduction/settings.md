@@ -82,7 +82,7 @@ Windows applies when you press OK. macOS can also Apply per row.
 
 ### Streaming (RTMP) diagnostics
 
-When a stream does not start and the log says `stream destination id=…: stream encoder is not running (…)`, first check that the session defines a stream encoder with that name and that the ingest URL and its secret are set. The text in parentheses is the result of the latest encoder add (for example `the last add failed: ...`). When the encoder add itself fails, an earlier `stream encoder id=…` line names the reason: picture size or frame rate, the plan limit, or a build without the Pro streaming module. The encoder picker lists OpenH264 plus Media Foundation on Windows (the OS encoder; NVIDIA/AMD/Intel hardware when the GPU driver provides it) and OpenH264 plus VideoToolbox on macOS. On Windows, choosing Media Foundation shows an **encoder device** field: it lists the Media Foundation H.264 encoders this machine offers (GPU-vendor hardware and the OS software encoder) and takes one by name. Automatic follows the mixer's order (NVIDIA, AMD, Intel, then others, then software). A device that cannot be built is an error at stream start; the stream never switches to another device on its own.
+When a stream does not start and the log says `stream destination id=…: stream encoder is not running (…)`, first check that the session defines a stream encoder with that name and that the ingest URL and its secret are set. The text in parentheses is the result of the latest encoder add (for example `the last add failed: ...`). When the encoder add itself fails, an earlier `stream encoder id=…` line names the reason: picture size or frame rate, the plan limit, or a build without the Pro streaming module. The encoder picker lists OpenH264 plus Media Foundation on Windows (the OS encoder; NVIDIA/AMD/Intel hardware when the GPU driver provides it) and OpenH264 plus VideoToolbox on macOS. On Windows, choosing Media Foundation shows an **encoder device** field: it lists the Media Foundation H.264 encoders this machine offers (GPU-vendor hardware and the OS software encoder) and takes one by name. Automatic follows the mixer's order (NVIDIA, AMD, Intel, then others, then software). A device that cannot be built is an error at stream start; the stream never switches to another device on its own. On macOS, VideoToolbox requires the hardware encoder: without one for this resolution the stream fails at start (the software encoder runs only when the diagnostics variable `EIVIZ_VT_ALLOW_SOFTWARE` is set). Reference frames are fixed to one, and complexity maps to the speed-versus-quality trade-off.
 
 ## Multiview
 
@@ -122,15 +122,9 @@ If the HTTP port is already in use, eiviz shows a warning and attempts to bind t
 
 Endpoints and Functions are in [Compatibility APIs](/en/developers/compatibility/) and the [Function Reference](/en/developers/function-reference/).
 
-## Advanced
+## Preview windows
 
-### Video output destination window limit
-
-Sets the maximum number of simultaneous real-time preview windows (Preview, Program, Multiview). The current usage count is shown beneath the setting. This limit is enforced exclusively under DirectX 12.  
-A Switcher UI shows both Preview and Program, consuming 2 slots. Main Preview/Program, each open Multiview, the Scene Editor, and the Overlay window count toward this limit (scene thumbnails and input previews do not).
-
-Auto defaults to 6. You can raise it in Settings, but doing so may reduce system stability.  
-When the limit is reached, new windows will not open until an existing window is closed to free a slot. The host implementation is detailed in [System architecture](/en/introduction/architecture/).
+There is no host-side limit on how many preview windows can be open at once. DirectX 12 presents into composition swapchains, which do not have the flip-model cap the WPF host had. Opening many windows still costs GPU time.
 
 ## Preferences
 

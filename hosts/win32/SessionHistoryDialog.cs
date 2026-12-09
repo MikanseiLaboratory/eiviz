@@ -1,23 +1,22 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
+using CommunityToolkit.WinUI.Controls;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Eiviz.Host.I18n;
+using Windows.System;
 
 namespace Eiviz.Host;
 
-internal sealed class SessionHistoryDialog : Window
+internal sealed class SessionHistoryDialog : Window, IModalDialog
 {
+    public bool? Result { get; set; }
     public uint? HistoryIndex { get; private set; }
 
-    public SessionHistoryDialog(IReadOnlyList<SessionHistoryEntry> entries)
+    public SessionHistoryDialog(IReadOnlyList<SessionHistoryEntry> entries, Window? owner = null)
     {
         Title = Loc.T("history.title");
-        HostDialog.Apply(this);
-        Width = 420;
-        Height = 320;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ResizeMode = ResizeMode.NoResize;
         var list = new ListBox { Margin = new Thickness(12) };
         list.Items.Add(new ListBoxItem { Content = Loc.T("history.latest"), Tag = null });
         for (var i = 0; i < entries.Count; i++)
@@ -33,12 +32,22 @@ internal sealed class SessionHistoryDialog : Window
             });
         }
         list.SelectedIndex = 0;
-        var ok = new Button { Content = Loc.T("history.open"), IsDefault = true, Width = 88, Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = Loc.T("history.cancel"), IsCancel = true, Width = 88 };
+        var ok = new Button { Content = Loc.T("history.open"), Width = 88, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = Loc.T("history.cancel"), Width = 88 };
+        // WINUI: WinUI has no IsDefault/IsCancel; the accelerators and the explicit result
+        // keep the WPF keyboard behaviour.
+        ok.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.Enter });
+        cancel.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.Escape });
         ok.Click += (_, _) =>
         {
             HistoryIndex = (list.SelectedItem as ListBoxItem)?.Tag is uint index ? index : null;
-            DialogResult = true;
+            Result = true;
+            Close();
+        };
+        cancel.Click += (_, _) =>
+        {
+            Result = false;
+            Close();
         };
         var buttons = new StackPanel
         {
@@ -53,6 +62,11 @@ internal sealed class SessionHistoryDialog : Window
         root.Children.Add(buttons);
         root.Children.Add(list);
         Content = root;
+        HostWindows.Init(this);
+        HostDialog.Apply(this);
+        HostWindows.SetClientSize(this, 420, 320);
+        HostWindows.SetResizeMode(this, false);
+        HostWindows.CenterOnOwner(this, owner);
     }
 
     public static IReadOnlyList<SessionHistoryEntry> Parse(string json)

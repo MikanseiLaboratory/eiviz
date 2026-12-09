@@ -210,9 +210,39 @@ internal static partial class MixerNative
     [LibraryImport(LibraryName, EntryPoint = "mixer_attach_monitor")]
     internal static partial int AttachMonitor(ulong monitorId, ulong sourceId, nint hwnd, uint width, uint height);
 
+    /// <summary>Win32 child HWND. The surface is a DXGI swapchain for that window.</summary>
+    internal const uint NativeWin32Hwnd = 1;
+
+    /// <summary>
+    /// WinUI 3 SwapChainPanel (its <c>IInspectable*</c>). DX12 only, and attach must run on
+    /// the UI thread because the first configure creates the composition swapchain.
+    /// </summary>
+    internal const uint NativeDx12SwapChainPanel = 3;
+
+    // The OS-neutral entry points: the surface kind is a parameter, so the host has one
+    // attach/resize/detach path for both backends instead of one pair per backend.
+    [LibraryImport(LibraryName, EntryPoint = "mixer_unit_attach_native")]
+    internal static partial int AttachNative(ulong unitId, uint kind, uint nativeKind, nint handle, uint width, uint height);
+
+    [LibraryImport(LibraryName, EntryPoint = "mixer_unit_resize_native")]
+    internal static partial int ResizeNative(ulong unitId, uint kind, uint nativeKind, nint handle, uint width, uint height);
+
+    /// <summary>
+    /// Detach is teardown, not work, so it returns 0 when the surface is gone: a surface
+    /// the mixer never attached and a mixer that has already been destroyed both succeed.
+    /// Teardown runs from window-close and view-unload handlers, where there is nowhere
+    /// for an error to go; a surface kind this OS cannot use is still an argument error.
+    /// </summary>
+    [LibraryImport(LibraryName, EntryPoint = "mixer_unit_detach_native")]
+    internal static partial int DetachNative(ulong unitId, uint kind, uint nativeKind, nint handle);
+
+    [LibraryImport(LibraryName, EntryPoint = "mixer_attach_monitor_native")]
+    internal static partial int AttachMonitorNative(ulong monitorId, ulong sourceId, uint nativeKind, nint handle, uint width, uint height);
+
     [LibraryImport(LibraryName, EntryPoint = "mixer_resize_monitor")]
     internal static partial int ResizeMonitor(ulong monitorId, uint width, uint height);
 
+    /// <summary>Same contract as <see cref="DetachNative"/>.</summary>
     [LibraryImport(LibraryName, EntryPoint = "mixer_detach_monitor")]
     internal static partial int DetachMonitor(ulong monitorId);
 

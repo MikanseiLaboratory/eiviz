@@ -12,6 +12,7 @@ const LEGACY_BAR_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_STAGING_SLOTS: usize = 6;
 #[cfg(target_os = "macos")]
 const UMA_SLOTS: usize = 3;
+#[cfg(target_os = "macos")]
 const UMA_INGEST_MAX_SLOTS: usize = 6;
 
 #[derive(Clone, Copy, Debug)]

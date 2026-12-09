@@ -18,7 +18,7 @@ eivizは有志コミュニティおよび個人開発者によって開発・保
 | レイヤー | 採用技術 |
 | --- | --- |
 | Mixer（コア） | Rust、wgpu |
-| Windows UI | .NET 10、C# 14、WPF |
+| Windows UI | .NET 10、C# 14、WinUI 3（Windows App SDK） |
 | Windows GPU | Direct3D 12、Resizable BAR |
 | macOS UI | Swift 6、SwiftUI |
 | macOS GPU | Metal |
@@ -28,9 +28,9 @@ eivizは有志コミュニティおよび個人開発者によって開発・保
 
 映像合成と音声処理、入出力管理を担うコアエンジンです。Rustとwgpuを用いてGPUを活用したリアルタイム処理を行います。セッションデータや外部制御API（vMix互換HTTP/TCP、Protobuf WebSocket）もMixer側で管理され、OS間で共通のセッションを扱えます。
 
-### Windows: .NET 10 / C# 14 / WPF / D3D12
+### Windows: .NET 10 / C# 14 / WinUI 3 / D3D12
 
-Windows向けUIホストはWPFで実装されています。GPUへの映像フレーム転送にはResizable BAR（ReBAR）を活用し、VRAM領域へ直接書き込むことで低遅延・高パフォーマンスを実現します。
+Windows向けUIホストはWinUI 3（Windows App SDK）で実装されています。GPUへの映像フレーム転送にはResizable BAR（ReBAR）を活用し、VRAM領域へ直接書き込むことで低遅延・高パフォーマンスを実現します。
 
 ※ReBAR非対応環境ではパフォーマンスが大幅に低下する場合があります。また、Windows on ARMには未対応です（[#80](https://github.com/MikanseiLaboratory/eiviz/issues/80)）。Windows 11 24H2以前の一部環境ではGPU upload heapsに対応していないため、この最適化を利用できません。
 

@@ -1,13 +1,16 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Shapes;
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Eiviz.Host.Controls;
 using Eiviz.Host.I18n;
+using Color = Windows.UI.Color;
 
 namespace Eiviz.Host.Dialogs;
 
-public partial class MultiviewSlotsWindow : Window
+public sealed partial class MultiviewSlotsWindow : Window, IModalDialog
 {
     private readonly MultiviewLayout _layout;
     // The live document: App.ReplaceDocument swaps the Session object whenever the mixer reports a change, so a window that keeps the instance it was opened with writes its edits back into an outdated copy.
@@ -17,9 +20,13 @@ public partial class MultiviewSlotsWindow : Window
     private int _selectedTile;
     private bool _suppress;
 
-    public MultiviewSlotsWindow(Session session, MultiviewLayout layout)
+    public MultiviewSlotsWindow(Window? owner, Session session, MultiviewLayout layout)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 820, 520);
+        HostWindows.CenterOnOwner(this, owner);
 
         _layout = layout;
         _template = layout.Template;
@@ -28,6 +35,9 @@ public partial class MultiviewSlotsWindow : Window
         _tiles = layout.Tiles.Select(Clone).ToList();
         Rebuild();
     }
+
+    /// <summary>WPF's <c>DialogResult</c>; <see cref="ModalHost"/> reports it to the caller.</summary>
+    public bool? Result { get; set; }
 
     private void Rebuild()
     {
@@ -149,7 +159,7 @@ public partial class MultiviewSlotsWindow : Window
         preview.Children.Add(new Border
         {
             HorizontalAlignment = HorizontalAlignment.Left,
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0x44, 0x44, 0x44)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(255, 0x44, 0x44, 0x44)),
             BorderThickness = new Thickness(1),
             Child = mosaic
         });
@@ -171,7 +181,7 @@ public partial class MultiviewSlotsWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = title,
-                Foreground = new SolidColorBrush(Color.FromRgb(0xAA, 0xAA, 0xAA)),
+                Foreground = ThemeLookup.Brush("DimForeground") ?? new SolidColorBrush(Color.FromArgb(255, 0xAA, 0xAA, 0xAA)),
                 Margin = new Thickness(0, 0, 0, 4)
             });
             var row = new WrapPanel();
@@ -189,12 +199,13 @@ public partial class MultiviewSlotsWindow : Window
         const double width = 112;
         const double height = 63;
         var canvas = NumberedMosaic(template, width, height, selected ? _selectedTile : -1, null);
-        var card = new StackPanel { Width = width, Margin = new Thickness(0, 0, 8, 6), Cursor = Cursors.Hand };
+        // WINUI: UIElement has no public Cursor property in WinUI 3, so the hand cursor is dropped.
+        var card = new StackPanel { Width = width, Margin = new Thickness(0, 0, 8, 6) };
         card.Children.Add(new Border
         {
             BorderBrush = selected
-                ? Brushes.White
-                : new SolidColorBrush(Color.FromRgb(0x44, 0x44, 0x44)),
+                ? new SolidColorBrush(Colors.White)
+                : new SolidColorBrush(Color.FromArgb(255, 0x44, 0x44, 0x44)),
             BorderThickness = new Thickness(selected ? 2 : 1),
             Child = canvas
         });
@@ -205,7 +216,7 @@ public partial class MultiviewSlotsWindow : Window
             Margin = new Thickness(0, 2, 0, 0),
             TextAlignment = TextAlignment.Center
         });
-        card.MouseLeftButtonUp += (_, _) =>
+        card.PointerReleased += (_, _) =>
         {
             if (_suppress || template == _template)
                 return;
@@ -221,7 +232,7 @@ public partial class MultiviewSlotsWindow : Window
         {
             Width = width,
             Height = height,
-            Background = Brushes.Black
+            Background = new SolidColorBrush(Colors.Black)
         };
         var panes = MultiviewGeometry.Panes(template);
         for (var i = 0; i < panes.Count; i++)
@@ -233,28 +244,27 @@ public partial class MultiviewSlotsWindow : Window
             var cell = new Grid
             {
                 Width = w,
-                Height = h,
-                Cursor = onPick is null ? Cursors.Arrow : Cursors.Hand
+                Height = h
             };
             cell.Children.Add(new Rectangle
             {
                 Fill = new SolidColorBrush(index == selected
-                    ? Color.FromRgb(0x6E, 0x6E, 0x6E)
-                    : Color.FromRgb(0x4A, 0x4A, 0x4A)),
-                Stroke = Brushes.Black,
+                    ? Color.FromArgb(255, 0x6E, 0x6E, 0x6E)
+                    : Color.FromArgb(255, 0x4A, 0x4A, 0x4A)),
+                Stroke = new SolidColorBrush(Colors.Black),
                 StrokeThickness = 1
             });
             cell.Children.Add(new TextBlock
             {
                 Text = (index + 1).ToString(),
-                Foreground = Brushes.White,
+                Foreground = new SolidColorBrush(Colors.White),
                 FontWeight = FontWeights.Bold,
                 FontSize = Math.Clamp(Math.Min(w, h) * 0.42, 7, 18),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             });
             if (onPick is not null)
-                cell.MouseLeftButtonUp += (_, _) => onPick(index);
+                cell.PointerReleased += (_, _) => onPick(index);
             Canvas.SetLeft(cell, pane.X * width);
             Canvas.SetTop(cell, pane.Y * height);
             canvas.Children.Add(cell);
@@ -305,7 +315,7 @@ public partial class MultiviewSlotsWindow : Window
             Content = "Follow",
             GroupName = group,
             IsChecked = follow,
-            Foreground = System.Windows.Media.Brushes.White,
+            Foreground = new SolidColorBrush(Colors.White),
             Margin = new Thickness(0, 0, 12, 4)
         };
         var customRadio = new RadioButton
@@ -313,7 +323,7 @@ public partial class MultiviewSlotsWindow : Window
             Content = "Custom",
             GroupName = group,
             IsChecked = !follow,
-            Foreground = System.Windows.Media.Brushes.White,
+            Foreground = new SolidColorBrush(Colors.White),
             Margin = new Thickness(0, 0, 12, 4)
         };
         followRadio.Checked += (_, _) =>
@@ -344,7 +354,7 @@ public partial class MultiviewSlotsWindow : Window
 
     private static Border Frame() => new()
     {
-        BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x44, 0x44, 0x44)),
+        BorderBrush = new SolidColorBrush(Color.FromArgb(255, 0x44, 0x44, 0x44)),
         BorderThickness = new Thickness(1),
         Padding = new Thickness(8),
         Margin = new Thickness(0, 0, 0, 8)
@@ -357,7 +367,7 @@ public partial class MultiviewSlotsWindow : Window
             Content = label,
             GroupName = $"mv-{index}",
             IsChecked = tile.Kind == kind,
-            Foreground = System.Windows.Media.Brushes.White,
+            Foreground = new SolidColorBrush(Colors.White),
             Margin = new Thickness(0, 0, 12, 4)
         };
         radio.Checked += (_, _) =>
@@ -387,7 +397,11 @@ public partial class MultiviewSlotsWindow : Window
             tile.SourceId = selected.Id;
     }
 
-    private void Ok_Click(object sender, RoutedEventArgs e)
+    private void Ok_Click(object sender, RoutedEventArgs e) => Accept();
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Cancel();
+
+    private void Accept()
     {
         _layout.Template = _template;
         _layout.Tiles.Clear();
@@ -398,7 +412,14 @@ public partial class MultiviewSlotsWindow : Window
             ?? _layout.PreviewUnitId;
         _layout.ProgramUnitId = _layout.Tiles.FirstOrDefault(tile => tile.Kind == MvSlotKind.MuProgram)?.SourceId
             ?? _layout.ProgramUnitId;
-        DialogResult = true;
+        Result = true;
+        Close();
+    }
+
+    private void Cancel()
+    {
+        Result = false;
+        Close();
     }
 
     private static MvSlot Clone(MvSlot slot) => new()

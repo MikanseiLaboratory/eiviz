@@ -1,6 +1,8 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Eiviz.Host.Controls;
 using Eiviz.Host.I18n;
 
 namespace Eiviz.Host.Dialogs;
@@ -26,9 +28,11 @@ internal sealed class TagCheckPanel
     public IReadOnlyList<string> Selected =>
         _catalog.Where(_selected.Contains).ToList();
 
-    public void PromptAdd()
+    // WINUI: ShowDialog cannot block the UI thread, so the prompt is awaited here and the
+    // method stays callable from a plain Click handler.
+    public async void PromptAdd()
     {
-        if (!TextPromptWindow.TryPrompt(_owner, Loc.T("tag.add"), Loc.T("tag.name"), "", out var name))
+        if (await TextPromptWindow.TryPromptAsync(_owner, Loc.T("tag.add"), Loc.T("tag.name"), "") is not { } name)
             return;
         if (!TagCatalog.TryAdd(_catalog, name, out var normalized))
         {
@@ -49,7 +53,7 @@ internal sealed class TagCheckPanel
             {
                 Content = tag,
                 IsChecked = _selected.Contains(tag),
-                Foreground = Brushes.WhiteSmoke,
+                Foreground = new SolidColorBrush(Colors.WhiteSmoke),
                 Margin = new Thickness(0, 0, 8, 4),
                 VerticalAlignment = VerticalAlignment.Center
             };

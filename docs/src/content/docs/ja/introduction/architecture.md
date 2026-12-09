@@ -68,6 +68,18 @@ flowchart LR
 
 MixerとUIの間では、リアルタイム描画用のサーフェスを除いてGPUポインタの直接受け渡しは行わず、リソースは整数IDで管理されます。
 
+### ネイティブサーフェスの契約
+
+ホストはMixerが描画する矩形を所有し、ネイティブハンドルを渡します。種別はC ABIで数値として渡します。
+
+| 種別 | ホスト | 提示方式 |
+| --- | --- | --- |
+| 1 | Win32 HWND | そのウィンドウのDXGIスワップチェーン（WindowsのVulkan WSI） |
+| 2 | AppKit NSView | wgpuが`CAMetalLayer`をアタッチ |
+| 3 | WinUI SwapChainPanel | composition swapchain（`CreateSwapChainForComposition` + `SetSwapChain`）。DX12のみ |
+
+Windowsホストは、MixerがDX12のときは`SwapChainPanel`、Vulkanのときは子HWNDへ描画します。ハンドルからwgpuのサーフェスへの変換は`present.rs`の`surface_target()`だけで、設定・フォーマット・present mode・リサイズ・再構築は全OS・全バックエンド共通です。サーフェス生成はホストのUIスレッドで行い（composition panelとAppKit viewの要件）、既存スワップチェーンのリサイズはレンダースレッドで行います。
+
 ## 並行処理とクロック同期
 
 UIスレッド、映像入力スレッド、音声処理、ネットワーク送出はそれぞれ独立したスレッドで動作します。
@@ -139,22 +151,26 @@ GPUフレーム型とアップロード／取り込みの契約は全プラッ�
 | フレームアップロード | ReBARまたはVulkan host-visible ring | Unified Memoryの共有`MTLTexture` ring | Vulkan staging／host-visible |
 | NDI取り込み | ReBAR／Vulkan ingest ring | lease付きUnified Memory ring | Vulkan ingest ring |
 | MP4書き出し | Media FoundationのハードウェアH.264/HEVC | AVAssetWriter／VideoToolboxのH.264/HEVC | 非対応 |
-| RTMPライブ映像 | OpenH264（ソフトウェア） | VideoToolbox H.264（OpenH264フォールバック） | OpenH264（ソフトウェア） |
+| RTMPライブ映像 | OpenH264（ソフトウェア） | VideoToolbox H.264（ハードウェア必須・暗黙のフォールバックなし） | OpenH264（ソフトウェア） |
 | Replayエンコード | VMX1 CPUエンコーダー。GPU ringは画素コピー | VMX1 CPUエンコーダー。GPU ringは画素コピー | VMX1 CPUエンコーダー |
 | DeckLink入出力 | Proモジュール＋ハードウェア | 非対応 | Proモジュール＋ハードウェア |
 
 macOSはWindowsがハードウェアデコードを使う場面でソフトウェアデコードに落ちている
 わけではありません。デコードはVideoToolboxで、デコード済みサーフェスをCPUコピー
 なしでMetalへimportします。MP4書き出しもプラットフォームのメディアエンジンを使います。
-macOSのRTMPライブはVideoToolbox H.264を使い、ハードウェアエンコードが使えない場合だけOpenH264へフォールバックします。Replayは引き続き全OSでソフトウェアです。
+macOSのRTMPライブはVideoToolbox H.264のハードウェアエンコーダーを要求し、使えない場合は
+開始時にエラーにします。OpenH264へ黙って切り替わることはなく、OpenH264を明示的に選んだ
+ときだけCPUで動きます。Replayは引き続き全OSでソフトウェアです。
 macOSの主な性能トレードオフは、大きなWindowsディスクリートGPUに対するGPUスループットで
 あり、コピーやデコード経路のアーキテクチャ上の不利ではありません。
 
 macOSはVideoToolbox H.264の経路をRTMPモジュール内に閉じ込め、クロスプラットフォームの
 エンコーダーインターフェースを強制していません。RTMPマルチプレクサはすでにAVCCと
 SPS/PPSシーケンスヘッダーを扱うため、macOS側はワイヤーフォーマットを変えずにOpenH264を
-迂回できます。VideoToolboxのハードウェアエンコードが使えない場合はOpenH264へ
-フォールバックします。Replayは引き続きH.264ではなくVMX1コーデックです。
+迂回できます。H.264とAACのOSエンコーダーは、自前のObjective-Cシムではなく時雨堂のRust
+バインディング（`shiguredo_video_toolbox` / `shiguredo_audio_toolbox`）経由で使います。
+参照フレーム数2以上（Bフレーム）は、1フレームずつ待つRTMPの送信ループと両立しないため
+開始時に拒否します。Replayは引き続きH.264ではなくVMX1コーデックです。
 
 ### M3 MacBook Airでの実測
 
@@ -165,20 +181,21 @@ Multiview、4Kスチル、1080pファイル、内蔵カメラ、ネットワー�
 | シナリオ | プロセスCPU | `render_ms` | 備考 |
 |---|---|---|---|
 | Unit 4台＋Multiview＋スチル | 約22% | 1.3〜1.7ms | RSS 1.0GB、VRAM 654MB |
-| ファイル＋カメラを追加 | 約31% | 1.3〜1.9ms | NV12デコード＋VideoToolbox変換 |
+| ファイル＋カメラを追加 | 約31% | 1.3〜1.9ms | NV12デコード＋CoreImage変換 |
 | OMT＋NDI出力を追加 | スイッチング中 約130% | 1.3〜2.9ms | NDIのCPU SpeedHQエンコードが支配的 |
 | 出力を無効化 | 約45% | 1.3〜2.0ms | 同じファイル／カメラ負荷 |
 
 59.94Hzの予算は16.68msなので、合成そのものには6〜12倍の余裕があります。`surface_lost`は
 0のままで、フレーム期限の未達もありませんでした。Unit 4台でRSSは約1.35GB、VRAMは約682MB
 でした。最大のコストはNDI SDKのソフトウェアエンコーダーで、これは全OSでCPUです。OMTは
-受信者がいないときエンコードを省略できます。ファイル／カメラはNV12で受け取り、`VTPixelTransferSession`でBGRAへ変換してから
+受信者がいないときエンコードを省略できます。ファイル／カメラはNV12で受け取り、CoreImage（Metal）でBGRAへ変換してから
 zero-copyでMetalへimportする。これによりAVFoundationのBGRA変換がCPUパスから外れ、
 ファイル＋カメラのケースは約47%から31%へ下がりました。
 
 ARM64の`yuv422_to_bgra`はスカラー実装でしたが、NEON版で1080pが5.21msから1.51msへ
 約3.5倍高速化しました。このカーネルはCPUでYUV 4:2:2を変換する経路で使われ、macOSの
-AVFoundation経路はNV12＋VideoToolbox変換を使います。
+AVFoundation経路はNV12＋CoreImage変換を使います（VideoToolboxの転送セッションは、
+エンコーダーと同じVideoToolboxチャネルを奪うため使っていません）。
 
 この数値は1台・1プリセットの実測で、Windowsとの直接比較ではありません。ヘッドレス
 セッションと`eivizctl`の操作で再現でき、`eiviz stats`は通常実行でもソーク実行でも出ます。
@@ -213,7 +230,7 @@ macOSにVulkan Videoもない。Metal＋VideoToolboxが正道となる。
 
 | コーデック | ハードウェアEncode | ハードウェアDecode | 現在のeivizでの用途 |
 |---|---|---|---|
-| H.264 | あり | あり | MP4書き出し。RTMPはVideoToolbox（OpenH264フォールバック） |
+| H.264 | あり | あり | MP4書き出し。RTMPはVideoToolbox（ハードウェア必須） |
 | HEVC | あり | あり | MP4書き出し |
 | AV1 | なし | あり | 未使用 |
 | ProRes | あり | — | 未使用 |

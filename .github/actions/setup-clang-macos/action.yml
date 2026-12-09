@@ -1,0 +1,18 @@
+name: Setup libclang on macOS
+description: Point bindgen at the Xcode libclang on macOS
+runs:
+  using: composite
+  steps:
+    - name: Locate libclang
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ -z "${LIBCLANG_PATH:-}" ]; then
+          CLANG="$(xcrun --find clang 2>/dev/null || true)"
+          if [ -n "$CLANG" ]; then
+            LIBDIR="$(cd "$(dirname "$CLANG")/../lib" && pwd)"
+            if [ -f "$LIBDIR/libclang.dylib" ]; then
+              echo "LIBCLANG_PATH=$LIBDIR" >> "$GITHUB_ENV"
+            fi
+          fi
+        fi

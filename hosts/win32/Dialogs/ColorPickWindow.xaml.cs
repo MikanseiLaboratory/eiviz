@@ -1,13 +1,22 @@
-using System.Windows;
-using System.Windows.Media;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 
 namespace Eiviz.Host.Dialogs;
 
-public partial class ColorPickWindow : Window
+public sealed partial class ColorPickWindow : Window, IModalDialog
 {
-    public ColorPickWindow(string title, RgbColor color)
+    private bool? _accepted;
+
+    public ColorPickWindow(Window? owner, string title, RgbColor color)
     {
         InitializeComponent();
+        HostWindows.Init(this);
+        HostWindows.SetOwner(this, owner);
+        HostWindows.SetClientSize(this, 360, 260);
+        HostWindows.SetResizeMode(this, resizable: false);
+        HostWindows.CenterOnOwner(this, owner);
         Title = title;
         PromptText.Text = title;
         Result = color.Clone();
@@ -19,7 +28,15 @@ public partial class ColorPickWindow : Window
 
     public RgbColor Result { get; private set; }
 
-    private void Colour_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => Paint();
+    // WINUI: WPF's DialogResult is IModalDialog.Result; this window's own Result is the
+    // picked colour, so the interface member is implemented explicitly to keep that name.
+    bool? IModalDialog.Result
+    {
+        get => _accepted;
+        set => _accepted = value;
+    }
+
+    private void Colour_Changed(object sender, RangeBaseValueChangedEventArgs e) => Paint();
 
     private void Paint()
     {
@@ -31,8 +48,14 @@ public partial class ColorPickWindow : Window
             G = (byte)GSlider.Value,
             B = (byte)BSlider.Value
         };
-        Swatch.Background = new SolidColorBrush(Color.FromRgb(Result.R, Result.G, Result.B));
+        Swatch.Background = new SolidColorBrush(Color.FromArgb(255, Result.R, Result.G, Result.B));
     }
 
-    private void Ok_Click(object sender, RoutedEventArgs e) => DialogResult = true;
+    private void Ok_Click(object sender, RoutedEventArgs e)
+    {
+        _accepted = true;
+        Close();
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
 }

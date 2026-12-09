@@ -33,11 +33,14 @@ Official Open Media Transport libraries that those git crates independently
 reimplement (`libomtnet`, `libomt`, `libvmx`) are MIT as well. They are not
 copied into this repository.
 
-## Host (C# / WPF)
+## Host (C# / WinUI 3)
 
-The host targets .NET on Windows and uses WPF. Those platform components
-are distributed by Microsoft under their own terms (typically MIT for the
-.NET SDK/runtime sources). This repository does not vendor the .NET runtime.
+The host targets .NET on Windows and uses WinUI 3 from the Windows App SDK,
+plus the Windows Community Toolkit (MIT) for its DockPanel, GridSplitter and
+WrapPanel controls. Those platform components are distributed by Microsoft and
+the .NET Foundation under their own terms (typically MIT). This repository does
+not vendor the .NET runtime or the Windows App SDK; the self-contained build
+copies them from the NuGet packages at build time.
 
 ## ASIO trademark
 

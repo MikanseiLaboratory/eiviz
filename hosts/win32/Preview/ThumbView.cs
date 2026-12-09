@@ -1,12 +1,20 @@
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using System.Runtime.InteropServices.WindowsRuntime;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Eiviz.Host.Interop;
 
 namespace Eiviz.Host.Preview;
 
+/// <summary>
+/// A still thumbnail read back from the mixer. Unlike a preview surface this is a CPU
+/// bitmap, so it works for sources the mixer does not present to a swapchain (scene tiles,
+/// input rows). The WPF host locked a WriteableBitmap's back buffer; WinUI exposes the
+/// same pixels as an <c>IBuffer</c> stream, so the copy is a stream seek per row.
+/// </summary>
 public sealed class ThumbView : UserControl
 {
     private readonly Image _image = new()
@@ -30,7 +38,7 @@ public sealed class ThumbView : UserControl
 
     public ThumbView()
     {
-        Background = Brushes.Black;
+        Background = new SolidColorBrush(Colors.Black);
         Content = _image;
         Loaded += (_, _) =>
         {
@@ -111,22 +119,18 @@ public sealed class ThumbView : UserControl
         _lastHash = hash;
         if (_bitmap is null || _bitmap.PixelWidth != w || _bitmap.PixelHeight != h)
         {
-            _bitmap = new WriteableBitmap((int)w, (int)h, 96, 96, PixelFormats.Bgra32, null);
+            _bitmap = new WriteableBitmap((int)w, (int)h);
             _image.Source = _bitmap;
         }
-        _bitmap.Lock();
-        try
+        using var stream = _bitmap.PixelBuffer.AsStream();
+        var destStride = (int)(stream.Length / h);
+        var rowBytes = (int)Math.Min(stride, (uint)destStride);
+        for (var y = 0; y < h; y++)
         {
-            var destStride = _bitmap.BackBufferStride;
-            var rowBytes = (int)Math.Min(stride, (uint)destStride);
-            for (var y = 0; y < h; y++)
-                Marshal.Copy(_scratch, y * (int)stride, _bitmap.BackBuffer + y * destStride, rowBytes);
-            _bitmap.AddDirtyRect(new Int32Rect(0, 0, (int)w, (int)h));
+            stream.Position = y * destStride;
+            stream.Write(_scratch, y * (int)stride, rowBytes);
         }
-        finally
-        {
-            _bitmap.Unlock();
-        }
+        _bitmap.Invalidate();
     }
 
     private static ulong HashPixels(byte[] data, int length)
@@ -245,7 +249,7 @@ internal static class ThumbPump
         }
     }
 
-    private static void OnRender(object? sender, EventArgs e)
+    private static void OnRender(object? sender, object e)
     {
         for (var i = Views.Count - 1; i >= 0; i--)
         {
@@ -263,18 +267,19 @@ internal static class ThumbViewport
 {
     public static bool Intersects(FrameworkElement element, ScrollViewer? scroll)
     {
-        if (scroll is null || !element.IsVisible || element.ActualWidth <= 0 || element.ActualHeight <= 0)
+        if (scroll is null || !element.IsLoaded || element.ActualWidth <= 0 || element.ActualHeight <= 0)
             return false;
-        if (PresentationSource.FromVisual(element) is null)
+        if (element.XamlRoot is null)
             return false;
         try
         {
-            var bounds = element.TransformToAncestor(scroll)
-                .TransformBounds(new System.Windows.Rect(0, 0, element.ActualWidth, element.ActualHeight));
-            var view = new System.Windows.Rect(0, 0, scroll.ViewportWidth, scroll.ViewportHeight);
+            var bounds = element.TransformToVisual(scroll)
+                .TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+            var view = new Windows.Foundation.Rect(0, 0, scroll.ViewportWidth, scroll.ViewportHeight);
             if (view.Width <= 0 || view.Height <= 0)
-                view = new System.Windows.Rect(0, 0, Math.Max(scroll.ActualWidth, 1), Math.Max(scroll.ActualHeight, 1));
-            return bounds.IntersectsWith(view);
+                view = new Windows.Foundation.Rect(0, 0, Math.Max(scroll.ActualWidth, 1), Math.Max(scroll.ActualHeight, 1));
+            bounds.Intersect(view);
+            return bounds.Width > 0 && bounds.Height > 0;
         }
         catch (InvalidOperationException)
         {

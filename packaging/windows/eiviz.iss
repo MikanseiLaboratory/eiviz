@@ -20,6 +20,15 @@
 #ifndef RepoRoot
   #define RepoRoot "..\.."
 #endif
+; The architecture the installer accepts. x64 builds stay installable on Windows on ARM
+; through emulation; a native ARM64 package passes /DMyAppArch=arm64 and
+; /DSourceDir=...\publish\win-arm64. Issue #80 tracks native ARM support.
+#ifndef MyAppArch
+  #define MyAppArch "x64compatible"
+#endif
+#ifndef MyAppInstallIn64BitMode
+  #define MyAppInstallIn64BitMode "x64compatible"
+#endif
 ; An edition build for one event passes its own display name. Everything the
 ; installed copy is found by — AppId, install folder, executable name — stays
 ; "eiviz", so an edition replaces the normal install instead of adding a second
@@ -53,8 +62,8 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile={#MyAppIcon}
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#MyAppArch}
+ArchitecturesInstallIn64BitMode={#MyAppInstallIn64BitMode}
 PrivilegesRequired=admin
 ChangesAssociations=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
@@ -69,6 +78,14 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+; A self-contained publish is a few hundred files, and the set changes between builds
+; (a page's .xbf, a runtime dll). An upgrade that only overwrites by name leaves the
+; files this build no longer ships, and the app loads its XAML from this folder: a
+; leftover is a file the new version can pick up by mistake. {app} holds nothing but
+; the install, so an upgrade starts from an empty one.
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\*"
 
 ; Shortcut icons come from the installed executables, which embed the app icon
 ; through ApplicationIcon. They must not point into the build tree: that path

@@ -1531,6 +1531,7 @@ impl Nv12Flight {
         }
     }
 
+    #[cfg(test)]
     fn in_flight(&self) -> usize {
         *self.count.lock_or_recover()
     }

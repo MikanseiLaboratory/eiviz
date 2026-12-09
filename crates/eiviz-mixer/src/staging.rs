@@ -171,16 +171,4 @@ impl<K: Eq + Hash + Copy, T> StagingPool<K, T> {
                 || group.slots.iter().any(|slot| slot.pending)
         });
     }
-
-    pub(crate) fn clear(&mut self) {
-        self.groups.clear();
-    }
-
-    pub(crate) fn for_each(&self, mut visit: impl FnMut(&T)) {
-        for group in self.groups.values() {
-            for slot in &group.slots {
-                visit(&slot.inner);
-            }
-        }
-    }
 }

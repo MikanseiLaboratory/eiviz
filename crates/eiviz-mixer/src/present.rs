@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::panic::{self, AssertUnwindSafe};
 
+#[cfg(any(windows, target_os = "macos"))]
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 
 use crate::abi::NativeSurface;
@@ -131,6 +132,13 @@ impl Presenters {
             Some(prepared) => presenter_from_prepared(device, prepared, surface)?,
             None => create_presenter(device, surface, width, height)?,
         };
+        // A host that released a surface and then re-attached it to the same handle
+        // arrives here with a presenter still registered for that key. Replace it, do
+        // not drop it: the swapchain it holds has to be torn down before the new one
+        // presents, exactly as `detach` followed by `attach` would have done.
+        if let Some(mut stale) = self.by_key.remove(&(unit_id, kind, surface)) {
+            stale.teardown();
+        }
         self.by_key.insert((unit_id, kind, surface), presenter);
         Ok(())
     }
@@ -231,14 +239,6 @@ impl Presenters {
         self.monitor_sources.values().copied().collect()
     }
 
-    pub fn attached_monitor_sources_due(&self, frame_i: u64) -> Vec<u64> {
-        self.monitor_sources
-            .iter()
-            .filter(|(id, _)| frame_i % u64::from(self.interval_for(**id)) == 0)
-            .map(|(_, source)| *source)
-            .collect()
-    }
-
     pub fn any_monitor_due(&self, frame_i: u64) -> bool {
         self.monitors
             .keys()
@@ -335,35 +335,75 @@ fn win32_window_handle(hwnd: std::num::NonZeroIsize) -> raw_window_handle::Win32
     handle
 }
 
-fn raw_handles(surface: NativeSurface) -> Result<(RawDisplayHandle, RawWindowHandle), String> {
+/// The single place that turns a host-owned handle into a wgpu target. Everything
+/// downstream — configuration, format, present mode, resize, rebuild, acquire retries —
+/// is shared by every OS and backend, so adding a host platform means adding one arm
+/// here (and one surface kind in `abi`).
+#[cfg(windows)]
+fn surface_target(surface: NativeSurface) -> Result<wgpu::SurfaceTargetUnsafe, String> {
+    use std::num::NonZeroIsize;
+
+    use raw_window_handle::WindowsDisplayHandle;
+
     match surface.kind {
-        #[cfg(windows)]
         crate::abi::NATIVE_WIN32_HWND => {
-            use std::num::NonZeroIsize;
-
-            use raw_window_handle::WindowsDisplayHandle;
-
             let hwnd = NonZeroIsize::new(surface.handle).ok_or("HWND cannot be null")?;
-            Ok((
-                RawDisplayHandle::Windows(WindowsDisplayHandle::new()),
-                RawWindowHandle::Win32(win32_window_handle(hwnd)),
-            ))
+            Ok(wgpu::SurfaceTargetUnsafe::RawHandle {
+                raw_display_handle: Some(RawDisplayHandle::Windows(WindowsDisplayHandle::new())),
+                raw_window_handle: RawWindowHandle::Win32(win32_window_handle(hwnd)),
+            })
         }
-        #[cfg(target_os = "macos")]
+        // The handle is the panel's `IInspectable*`. wgpu owns a reference from here on.
+        crate::abi::NATIVE_DX12_SWAPCHAIN_PANEL => Ok(wgpu::SurfaceTargetUnsafe::SwapChainPanel(
+            surface.handle as *mut core::ffi::c_void,
+        )),
+        other => Err(format!(
+            "native surface kind {other} is not supported on Windows"
+        )),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn surface_target(surface: NativeSurface) -> Result<wgpu::SurfaceTargetUnsafe, String> {
+    use std::ptr::NonNull;
+
+    use raw_window_handle::{AppKitDisplayHandle, AppKitWindowHandle};
+
+    match surface.kind {
         crate::abi::NATIVE_APPKIT_NSVIEW => {
-            use std::ptr::NonNull;
-
-            use raw_window_handle::{AppKitDisplayHandle, AppKitWindowHandle};
-
             let ns_view = NonNull::new(surface.handle as *mut core::ffi::c_void)
                 .ok_or("NSView cannot be null")?;
-            Ok((
-                RawDisplayHandle::AppKit(AppKitDisplayHandle::new()),
-                RawWindowHandle::AppKit(AppKitWindowHandle::new(ns_view)),
-            ))
+            Ok(wgpu::SurfaceTargetUnsafe::RawHandle {
+                raw_display_handle: Some(RawDisplayHandle::AppKit(AppKitDisplayHandle::new())),
+                raw_window_handle: RawWindowHandle::AppKit(AppKitWindowHandle::new(ns_view)),
+            })
         }
-        _ => Err("native surface is not supported on this OS".into()),
+        other => Err(format!(
+            "native surface kind {other} is not supported on macOS"
+        )),
     }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn surface_target(_surface: NativeSurface) -> Result<wgpu::SurfaceTargetUnsafe, String> {
+    Err("native surface is not supported on this OS".into())
+}
+
+/// A composition surface only exists on DX12. Reject a mismatched backend here, with a
+/// reason the host can log, instead of failing later inside `create_surface` where the
+/// only explanation left is "surface unsupported by every adapter".
+fn check_surface_backend(adapter: &wgpu::Adapter, native: NativeSurface) -> Result<(), String> {
+    if !native.is_composition() {
+        return Ok(());
+    }
+    let info = adapter.get_info();
+    if info.backend == wgpu::Backend::Dx12 {
+        return Ok(());
+    }
+    Err(format!(
+        "native surface kind {} (SwapChainPanel) requires the DX12 backend, but the adapter is {}",
+        native.kind, info.backend
+    ))
 }
 
 fn create_presenter(
@@ -383,6 +423,13 @@ fn create_presenter(
     presenter_from_prepared(device, prepared, surface)
 }
 
+/// Creates and configures a wgpu surface for a host-owned native surface.
+///
+/// Runs on the caller's thread. That thread must own the handle: on macOS it is the
+/// AppKit main thread, and for a `SwapChainPanel` it is the UI thread, because the
+/// first configure creates the composition swapchain and calls
+/// `ISwapChainPanelNative::SetSwapChain`. Later resizes reuse that swapchain, so the
+/// render thread's `apply_pending_size` path stays valid.
 pub(crate) fn prepare_surface(
     instance: &wgpu::Instance,
     adapter: &wgpu::Adapter,
@@ -391,14 +438,13 @@ pub(crate) fn prepare_surface(
     width: u32,
     height: u32,
 ) -> Result<PreparedSurface, String> {
-    let (raw_display_handle, raw_window_handle) = raw_handles(native)?;
-    // SAFETY: the host owns the HWND / NSView and detaches the surface before destroying it.
+    check_surface_backend(adapter, native)?;
+    let target = surface_target(native)?;
+    // SAFETY: the host owns the HWND / NSView / SwapChainPanel and detaches the
+    // surface before destroying it.
     let surface = unsafe {
         instance
-            .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
-                raw_display_handle: Some(raw_display_handle),
-                raw_window_handle,
-            })
+            .create_surface_unsafe(target)
             .map_err(|error| format!("create_surface: {error}"))?
     };
     let mut config = surface

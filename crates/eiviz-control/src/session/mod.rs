@@ -1246,7 +1246,7 @@ pub struct UnitDto {
     pub switcher_scene_filter: SwitcherSceneFilter,
     #[serde(default)]
     pub switcher_scene_ids: Vec<u64>,
-    #[serde(default = "true_bool")]
+    #[serde(default)]
     pub always_on_top: bool,
     #[serde(default)]
     pub preview_scene_id: u64,
@@ -1413,7 +1413,7 @@ pub struct MultiviewDto {
     pub label_size: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_unit: Option<MvLabelUnit>,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub always_on_top: bool,
 }
 
@@ -1873,7 +1873,7 @@ mod tests {
         assert!(!doc.scenes[0].preview_collapsed);
         assert_eq!(doc.units[0].switcher_scene_filter, SwitcherSceneFilter::All);
         assert!(doc.units[0].switcher_scene_ids.is_empty());
-        assert!(doc.units[0].always_on_top);
+        assert!(!doc.units[0].always_on_top);
     }
 
     #[test]
@@ -2184,7 +2184,7 @@ mod tests {
         assert_eq!(doc.multiviews[0].label_anchor, None);
         assert_eq!(doc.multiviews[0].label_size, None);
         assert_eq!(doc.multiviews[0].label_unit, None);
-        assert!(doc.multiviews[0].always_on_top);
+        assert!(!doc.multiviews[0].always_on_top);
     }
 
     #[test]
