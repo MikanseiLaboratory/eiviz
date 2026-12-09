@@ -221,10 +221,10 @@ fn handle_request(request: Request, config: &ApiConfig) {
     }
     let url = request.url().to_string();
     let (path, query) = split_url(&url);
-    if !is_api_path(path) {
+    let Some(endpoint) = endpoint_for(path) else {
         let _ = request.respond(Response::from_string("not found").with_status_code(404));
         return;
-    }
+    };
     if !check_auth(&request, config) {
         crate::diag::http_warn("401 unauthorized");
         let mut response = Response::from_string("unauthorized").with_status_code(401);
@@ -242,7 +242,11 @@ fn handle_request(request: Request, config: &ApiConfig) {
         .get("Function")
         .or_else(|| params.get("function"))
         .cloned();
-    if let Some(name) = function {
+    // Only the state document takes functions. `ReplayAPI` and `ReplayEventsAPI`
+    // are read-only documents that ignore the query string, as they do in vMix.
+    if endpoint == Endpoint::State
+        && let Some(name) = function
+    {
         match dispatch_function(&name, &params) {
             Ok(()) => {
                 crate::diag::http_info(&format!(
@@ -268,7 +272,12 @@ fn handle_request(request: Request, config: &ApiConfig) {
         }
     }
 
-    match current_xml() {
+    let document = match endpoint {
+        Endpoint::State => current_xml(),
+        Endpoint::Replay => current_replay_xml(),
+        Endpoint::ReplayEvents => current_replay_events_xml(),
+    };
+    match document {
         Ok(xml) => {
             let mut response = Response::from_string(xml).with_status_code(StatusCode(200));
             if let Ok(header) =
@@ -650,11 +659,26 @@ pub(crate) fn published_document() -> Option<Document> {
 }
 
 pub(crate) fn current_xml() -> Result<String, String> {
-    let doc = {
-        let slot = api_slot().lock().map_err(|_| "api lock".to_string())?;
-        slot.document.clone().unwrap_or_else(empty_document)
-    };
-    render_xml(&doc, &crate::live_snapshot())
+    render_xml(&published_document_or_empty()?, &crate::live_snapshot())
+}
+
+/// `GET /ReplayAPI`: the `<replay>` document for the session's Replay input. vMix
+/// answers 500 `Replay Input not found` when there is none, and so does this.
+pub(crate) fn current_replay_xml() -> Result<String, String> {
+    crate::vmix_xml::render_replay_xml(&published_document_or_empty()?, &crate::live_snapshot())
+}
+
+/// `GET /ReplayEventsAPI`: the twenty event lists, with everything eiviz has filed
+/// into the first one.
+pub(crate) fn current_replay_events_xml() -> Result<String, String> {
+    crate::vmix_xml::render_replay_events_xml(&published_document_or_empty()?)
+}
+
+/// The published session, or an empty one. An idle server still answers the state
+/// document, and the Replay endpoints say so themselves when it has no Replay input.
+fn published_document_or_empty() -> Result<Document, String> {
+    let slot = api_slot().lock().map_err(|_| "api lock".to_string())?;
+    Ok(slot.document.clone().unwrap_or_else(empty_document))
 }
 
 fn empty_document() -> Document {
@@ -707,9 +731,27 @@ fn check_auth(request: &Request, config: &ApiConfig) -> bool {
     })
 }
 
-fn is_api_path(path: &str) -> bool {
+/// The vMix-compatible documents this server answers. `/api` is the whole state;
+/// the Replay pair arrived with vMix 30.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Endpoint {
+    State,
+    Replay,
+    ReplayEvents,
+}
+
+fn endpoint_for(path: &str) -> Option<Endpoint> {
     let trimmed = path.trim_end_matches('/');
-    trimmed.eq_ignore_ascii_case("/api")
+    if trimmed.eq_ignore_ascii_case("/api") {
+        return Some(Endpoint::State);
+    }
+    if trimmed.eq_ignore_ascii_case("/ReplayAPI") {
+        return Some(Endpoint::Replay);
+    }
+    if trimmed.eq_ignore_ascii_case("/ReplayEventsAPI") {
+        return Some(Endpoint::ReplayEvents);
+    }
+    None
 }
 
 fn split_url(url: &str) -> (&str, &str) {
@@ -834,7 +876,15 @@ mod tests {
     #[test]
     fn query_and_path() {
         let (path, query) = split_url("/API/?Function=Fade&Duration=500");
-        assert!(is_api_path(path));
+        assert_eq!(endpoint_for(path), Some(Endpoint::State));
+        assert_eq!(endpoint_for("/ReplayAPI"), Some(Endpoint::Replay));
+        assert_eq!(endpoint_for("/ReplayAPI/"), Some(Endpoint::Replay));
+        assert_eq!(
+            endpoint_for("/ReplayEventsAPI/"),
+            Some(Endpoint::ReplayEvents)
+        );
+        assert_eq!(endpoint_for("/replayapi"), Some(Endpoint::Replay));
+        assert_eq!(endpoint_for("/notfound"), None);
         let params = parse_query(query);
         assert_eq!(params.get("Function").map(String::as_str), Some("Fade"));
         assert_eq!(params.get("Duration").map(String::as_str), Some("500"));
@@ -1062,6 +1112,37 @@ mod tests {
         shutdown();
     }
 
+    /// vMix 30 serves the Replay documents next to the state document, and answers
+    /// `Replay Input not found` when the session has nowhere to replay from.
+    #[test]
+    #[serial(mixer)]
+    fn http_serves_the_v30_replay_documents() {
+        let port = 18722;
+        assert_eq!(configure(true, port, "", ""), crate::abi::OK);
+        std::thread::sleep(Duration::from_millis(80));
+        publish_replay_session();
+        let response = http_get(port, None, "/ReplayAPI/");
+        let body = http_body(&response);
+        let replay = vmix_core::replay_from_str(body)
+            .unwrap_or_else(|error| panic!("parse {error}: {response}"));
+        assert_eq!(replay.channel_mode, "A");
+        assert!(replay.channel_by_name("A").is_some(), "{response}");
+        assert_eq!(replay.cameras.len(), 1, "{response}");
+        let response = http_get(port, None, "/ReplayEventsAPI");
+        let events = vmix_core::replay_events_from_str(http_body(&response))
+            .unwrap_or_else(|error| panic!("parse {error}: {response}"));
+        assert_eq!(events.list.len(), 20, "{response}");
+        assert_eq!(events.events().count(), 1, "{response}");
+
+        clear_published();
+        let missing = http_get(port, None, "/ReplayAPI");
+        assert!(missing.contains("500"), "{missing}");
+        assert!(missing.contains("Replay Input not found"), "{missing}");
+        let missing = http_get(port, None, "/ReplayEventsAPI/");
+        assert!(missing.contains("Replay Input not found"), "{missing}");
+        shutdown();
+    }
+
     #[cfg(unix)]
     #[test]
     fn busy_port_returns_io_and_leaves_http_off() {
@@ -1071,6 +1152,30 @@ mod tests {
         drop(occupant);
         assert_eq!(configure(true, port, "", ""), crate::abi::OK);
         shutdown();
+    }
+
+    /// A session with a Replay input, so the Replay endpoints have a document to
+    /// answer with.
+    fn publish_replay_session() {
+        let json = br#"{
+  "version": 2,
+  "inputs": [
+    { "id": 10, "name": "Bars", "kind": "Bars" },
+    { "id": 524289, "guid": "replay-80001", "name": "Replay A", "kind": "Replay" }
+  ],
+  "scenes": [{ "id": 1, "name": "Scene 1", "layers": [{ "inputId": 10, "width": 1, "height": 1 }] }],
+  "units": [{ "id": 1, "name": "MU1" }],
+  "replay": {
+    "enabled": true,
+    "channels": [{ "index": 0, "inputId": 524289, "playlistId": 1 }],
+    "angles": [{ "id": 1, "name": "Cam 1" }],
+    "events": [{ "id": 1, "inFrame": 0, "outFrame": 59 }],
+    "format": { "width": 640, "height": 360, "fpsNum": 60000, "fpsDen": 1001,
+                "profile": "Sq", "segmentFrames": 120 },
+    "playlists": [{ "id": 1, "name": "PL1", "revision": 1, "clips": [] }]
+  }
+}"#;
+        assert_eq!(publish_bytes(json), crate::OK);
     }
 
     fn http_get(port: u32, auth: Option<(&str, &str)>, path: &str) -> String {
@@ -1091,5 +1196,13 @@ mod tests {
         let mut body = String::new();
         stream.read_to_string(&mut body).ok();
         body
+    }
+
+    /// The document a raw HTTP/1.0 response carries, without its head.
+    fn http_body(response: &str) -> &str {
+        match response.split_once("\r\n\r\n") {
+            Some((_, body)) => body,
+            None => response,
+        }
     }
 }

@@ -39,7 +39,9 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tiny_http = "0.12"
-vmix-core = { git = "https://github.com/MikanseiLaboratory/vmix-rs", features = ["xml", "std"] }
+# Pinned to the vmix-rs commit that models vMix 30. Drop the `rev` and take the
+# released version once vmix-rs 0.3.0 is on crates.io / main.
+vmix-core = { git = "https://github.com/MikanseiLaboratory/vmix-rs", rev = "c04507fa69762ed4ad38997a309f069289387c51", features = ["xml", "std"] }
 vmx = { version = "0.3.1", features = ["wgpu"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "parking_lot"] }
 naga = { version = "30.0.1", default-features = false, features = ["wgsl-in"] }
