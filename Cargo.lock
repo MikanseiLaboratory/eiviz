@@ -3135,7 +3135,7 @@ dependencies = [
 [[package]]
 name = "vmix-core"
 version = "0.3.0"
-source = "git+https://github.com/MikanseiLaboratory/vmix-rs?rev=c04507fa69762ed4ad38997a309f069289387c51#c04507fa69762ed4ad38997a309f069289387c51"
+source = "git+https://github.com/MikanseiLaboratory/vmix-rs#e4e43a08d6c423c424b5b131f83cb8475e868d97"
 dependencies = [
  "quick-xml",
  "serde",
