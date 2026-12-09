@@ -3,11 +3,13 @@
 use std::collections::HashMap;
 
 use vmix_core::{
-    Audio, AudioBus, Dynamic, Input, InputOverlay, Inputs, Mix, Overlays, OverlaysOverlay,
-    Position, State, Transition, Transitions, Vmix,
+    Audio, AudioBus, Dynamic, Input, InputOverlay, Inputs, Mix, Output, Outputs, Overlays,
+    OverlaysOverlay, Position, ReplayCamera, ReplayChannel, ReplayEvent, ReplayEventList,
+    ReplayEvents, State, Transition, Transitions, Vmix,
 };
 
 use crate::abi::{DURATION_FRAMES, DURATION_MS, SCENE_BASE, TRANSITION_FADE};
+use crate::session::replay::channel_letter;
 use crate::session::{Document, InputKind, TransitionPreset};
 
 pub(crate) const VERSION: &str = "0.4.0";
@@ -234,6 +236,118 @@ pub fn render_xml(doc: &Document, live: &LiveSnapshot) -> Result<String, String>
 
 /// `vmix-core::to_string` writes empty attributes for `None`. `from_str` rejects those.
 fn sanitize_vmix_xml(xml: String) -> String {
+    drop_absent_elements(strip_empty_attributes(xml))
+}
+
+/// Elements `vmix-core` writes as an empty tag when their value is absent. vMix omits
+/// them instead, and a controller would read the empty text as a real answer: an input
+/// with no Replay session must not look like it has one, and an unknown `nowTimecode`
+/// must not read as a timecode of `""`.
+fn drop_absent_elements(xml: String) -> String {
+    let mut out = xml;
+    for tag in [
+        "preset",
+        "list",
+        "replay",
+        "crop",
+        "outputs",
+        "nowTimecode",
+        "busA",
+        "busB",
+        "busC",
+        "busD",
+        "busE",
+        "busF",
+        "busG",
+    ] {
+        out = out.replace(&format!("<{tag}/>"), "");
+    }
+    out.replace("<position/>", "")
+}
+
+/// The `<replay>` document vMix 30 answers `GET /ReplayAPI` with. `Replay Input not
+/// found` is vMix's own answer when the session has nowhere to replay from, and the
+/// error the vmix-rs client expects to see; the HTTP layer turns it into a 500.
+pub fn render_replay_xml(doc: &Document, live: &LiveSnapshot) -> Result<String, String> {
+    require_replay_input(doc)?;
+    let replay = replay_document(doc, &live.replay, true);
+    let xml = vmix_core::quick_xml::se::to_string_with_root("replay", &replay)
+        .map_err(|error| error.to_string())?;
+    Ok(drop_absent_elements(strip_empty_attributes(xml)))
+}
+
+/// The `<events>` document vMix 30 answers `GET /ReplayEventsAPI` with: twenty event
+/// lists, of which eiviz files everything into the first one.
+pub fn render_replay_events_xml(doc: &Document) -> Result<String, String> {
+    require_replay_input(doc)?;
+    let replay = doc.replay.as_ref();
+    let (fps_num, fps_den) = replay_fps(replay);
+    // One description and one selection flag per camera angle, the way vMix lays an
+    // event out. An event is a range on the recording, so every angle has it.
+    let angles: Vec<&crate::session::replay::AngleDto> = replay
+        .map(|replay| replay.angles.iter().collect())
+        .unwrap_or_default();
+    let event = replay
+        .map(|replay| {
+            replay
+                .events
+                .iter()
+                .map(|item| ReplayEvent {
+                    in_point: replay_timecode(item.in_frame, fps_num, fps_den, '.'),
+                    out_point: replay_timecode(item.out_frame, fps_num, fps_den, '.'),
+                    description: angles
+                        .iter()
+                        .map(|angle| {
+                            if angle.name.trim().is_empty() {
+                                "-".to_string()
+                            } else {
+                                angle.name.clone()
+                            }
+                        })
+                        .collect(),
+                    selected_angles: vec![true; angles.len()],
+                    id: item.id.to_string(),
+                    // -1 is vMix's "the last/current speed", the only one an event
+                    // filed by eiviz has: the speed belongs to the channel, not the mark.
+                    speed: "-1".into(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut lists = Vec::with_capacity(20);
+    lists.push(ReplayEventList {
+        number: "1".into(),
+        name: String::new(),
+        event,
+    });
+    for number in 2..=20 {
+        lists.push(ReplayEventList {
+            number: number.to_string(),
+            name: String::new(),
+            event: Vec::new(),
+        });
+    }
+    let events = ReplayEvents { list: lists };
+    vmix_core::quick_xml::se::to_string_with_root("events", &events)
+        .map_err(|error| error.to_string())
+}
+
+/// vMix refuses both Replay endpoints with the same message when the session has no
+/// Replay input, which is also when there is nothing to describe.
+fn require_replay_input(doc: &Document) -> Result<(), String> {
+    if doc
+        .inputs
+        .iter()
+        .any(|input| input.kind == InputKind::Replay)
+    {
+        return Ok(());
+    }
+    Err("Replay Input not found".into())
+}
+
+/// Drops every `attr=""`. vMix never writes one, and the `vmix-core` deserializer
+/// refuses an empty attribute where it expects a value.
+fn strip_empty_attributes(xml: String) -> String {
     let mut out = String::with_capacity(xml.len());
     let chars: Vec<char> = xml.chars().collect();
     let mut i = 0;
@@ -251,13 +365,7 @@ fn sanitize_vmix_xml(xml: String) -> String {
         out.push(chars[i]);
         i += 1;
     }
-    for tag in [
-        "preset", "list", "replay", "crop", "outputs", "busA", "busB", "busC", "busD", "busE",
-        "busF", "busG",
-    ] {
-        out = out.replace(&format!("<{tag}/>"), "");
-    }
-    out.replace("<position/>", "")
+    out
 }
 
 pub fn build_vmix(doc: &Document, live: &LiveSnapshot) -> Vmix {
@@ -297,8 +405,10 @@ pub fn build_vmix(doc: &Document, live: &LiveSnapshot) -> Vmix {
     let overlay_sources = selected_live
         .map(|unit| unit.overlay_sources.as_slice())
         .unwrap_or(&[]);
+    // vMix 30 reports all 16 overlay slots. Only the first eight can be assigned,
+    // but controllers index into the list, so the empty ones are still published.
     let overlays = Overlays {
-        overlay: (1..=8)
+        overlay: (1..=16)
             .map(|slot| {
                 let source = overlay_sources.get(slot - 1).copied().unwrap_or(0);
                 OverlaysOverlay {
@@ -343,7 +453,7 @@ pub fn build_vmix(doc: &Document, live: &LiveSnapshot) -> Vmix {
                 .map(|input| to_vmix_input(input, &live.replay, doc))
                 .collect(),
         },
-        outputs: None,
+        outputs: Some(outputs()),
         overlays,
         preview,
         active,
@@ -358,6 +468,27 @@ pub fn build_vmix(doc: &Document, live: &LiveSnapshot) -> Vmix {
         mix: mixes,
         audio: dummy_audio(),
         dynamic: dummy_dynamic(),
+    }
+}
+
+/// vMix 30 always reports the eight output slots, whether or not a controller is
+/// driving them. eiviz routes its own output rows (DeckLink, NDI, RTMP) and has no
+/// vMix slot assignment, so every slot answers `Output`, which is what vMix reports
+/// for an unassigned output, and no slot claims an OMT or NDI send.
+fn outputs() -> Outputs {
+    Outputs {
+        output: (1..=8)
+            .map(|number| Output {
+                output_type: "output".into(),
+                number: number.to_string(),
+                source: "Output".into(),
+                external: None,
+                ndi: None,
+                omt: None,
+                mix: None,
+                input_number: None,
+            })
+            .collect(),
     }
 }
 
@@ -393,45 +524,54 @@ fn to_vmix_input(flat: &FlatInput, replay: &ReplayLive, doc: &Document) -> Input
     }
 }
 
-/// One Replay input, shaped the way vMix publishes its replay state. Bitfocus
+/// One Replay input, shaped the way vMix 30 publishes its replay state. Bitfocus
 /// Companion and the vMix Stream Deck plugin read these attributes as feedback:
 /// recording, live versus recorded mode, per-channel speed, camera (angle) and
 /// timecode, plus the event count.
 ///
-/// Channels: the document's first Replay input is A, the second B, matching the
-/// channel index the mixer assigns. The un-suffixed attributes follow channel A,
-/// the way vMix reports the selected channel's numbers.
-fn replay_node(flat: &FlatInput, replay: &ReplayLive, doc: &Document) -> Option<vmix_core::Replay> {
+/// Every Replay input carries the whole session: vMix puts all channels in one
+/// `<replay>` node, so it does not matter which Replay input a controller reads.
+/// The un-suffixed attributes follow channel A, the way vMix reports the selected
+/// channel's numbers. `nowTimecode` belongs to the Replay API response only, so
+/// the state document leaves it out.
+fn replay_node(flat: &FlatInput, live: &ReplayLive, doc: &Document) -> Option<vmix_core::Replay> {
     if !matches!(input_kind_of(flat.source_id, doc), Some(InputKind::Replay)) {
         return None;
     }
+    Some(replay_document(doc, live, false))
+}
+
+/// The `<replay>` document vMix 30 serves at `GET /ReplayAPI`, and the node the
+/// state document carries on each Replay input. A channel the mixer is not running
+/// (Replay never configured, plan refused) still shows the document's numbers: the
+/// session is the shared state.
+///
+/// `now_timecode` asks for the recorder's current playhead. Only the channel sitting
+/// at the live edge knows it; with nothing following the edge the recorder's frame
+/// count is not in the snapshot, and the answer stays absent.
+fn replay_document(doc: &Document, live: &ReplayLive, now_timecode: bool) -> vmix_core::Replay {
     let replay_doc = doc.replay.as_ref();
-    let index = replay_doc.and_then(|replay| {
-        replay
-            .channels
-            .iter()
-            .find(|channel| channel.input_id == flat.source_id)
-            .map(|channel| channel.index)
-    });
-    // A channel the mixer is not running (Replay never configured, plan refused)
-    // still shows the document's numbers: the session is the shared state.
-    let state = index.and_then(|index| replay.channels.get(&index));
-    let speed = match index {
-        Some(0) | None => state,
-        Some(_) => replay.channels.get(&0), // un-suffixed follows channel A
-    };
+    let (fps_num, fps_den) = replay_fps(replay_doc);
     let events = replay_doc.map(|replay| replay.events.len()).unwrap_or(0);
-    let fps_num = replay_doc
-        .map(|replay| replay.format.fps_num)
-        .filter(|fps| *fps != 0)
-        .unwrap_or(60_000);
-    let fps_den = replay_doc
-        .map(|replay| replay.format.fps_den)
-        .filter(|fps| *fps != 0)
-        .unwrap_or(1_001);
-    let timecode_text = |state: Option<&ReplayChannelLive>| -> String {
+    let mut indexes: Vec<u32> = replay_doc
+        .map(|replay| {
+            replay
+                .channels
+                .iter()
+                .map(|channel| channel.index)
+                .collect()
+        })
+        .unwrap_or_default();
+    indexes.sort_unstable();
+    // vMix's Replay runs four channels at most, and its `channelMode` names them.
+    // A session may hold more; the ones vMix can address are reported.
+    indexes.truncate(4);
+
+    let state_a = live.channels.get(&0);
+    let state_b = live.channels.get(&1);
+    let timecode_text = |state: Option<&ReplayChannelLive>, separator: char| -> String {
         let frame = state.map(|item| item.position_frame).unwrap_or(0);
-        replay_timecode(frame, fps_num, fps_den)
+        replay_timecode(frame, fps_num, fps_den, separator)
     };
     let speed_text = |state: Option<&ReplayChannelLive>| -> String {
         let milli = state.map(|item| item.speed_milli).unwrap_or(1000).max(0);
@@ -446,22 +586,98 @@ fn replay_node(flat: &FlatInput, replay: &ReplayLive, doc: &Document) -> Option<
             angle.to_string()
         }
     };
-    Some(vmix_core::Replay {
-        timecode: String::new(),
-        timecode_a: timecode_text(state),
-        timecode_b: timecode_text(state),
-        live: Some(bool_text(state.map(|item| item.live).unwrap_or(false)).to_string()),
-        recording: Some(bool_text(replay.recording).to_string()),
-        channel_mode: "2".into(),
+    let channel = indexes
+        .iter()
+        .map(|index| {
+            let state = live.channels.get(index);
+            ReplayChannel {
+                name: channel_letter(*index).to_string(),
+                // Events and their clips are filed per recording, not per channel.
+                events: events.to_string(),
+                playing: Some(state.map(|item| item.playing).unwrap_or(false)),
+                camera: Some(camera_text(state)).filter(|text| !text.is_empty()),
+                // The cued clip, its range and its length are not tracked by the
+                // session, so vMix's clip fields stay empty rather than invented.
+                clips: None,
+                remaining: None,
+                id: None,
+                in_point: None,
+                out_point: None,
+                timecode: Some(timecode_text(state, '.')),
+                speed: Some(speed_percent(state)),
+                tag: None,
+            }
+        })
+        .collect();
+    let cameras = replay_doc
+        .map(|replay| {
+            replay
+                .angles
+                .iter()
+                .map(|angle| ReplayCamera {
+                    number: angle.id.to_string(),
+                    // eiviz records every angle off the same clock, so an angle
+                    // has no offset to apply when it is synchronised.
+                    sync_frames: Some("0".into()),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let now = if now_timecode {
+        live.channels
+            .iter()
+            .filter(|(_, state)| state.live)
+            .min_by_key(|(index, _)| **index)
+            .map(|(_, state)| timecode_text(Some(state), '.'))
+    } else {
+        None
+    };
+    vmix_core::Replay {
+        timecode: timecode_text(state_a, ':'),
+        timecode_a: timecode_text(state_a, ':'),
+        timecode_b: timecode_text(state_b, ':'),
+        now_timecode: now,
+        channel,
+        cameras,
+        live: Some(bool_text(state_a.map(|item| item.live).unwrap_or(false)).to_string()),
+        recording: Some(bool_text(live.recording).to_string()),
+        channel_mode: channel_mode(indexes.len()),
         events: events.to_string(),
         events_a: events.to_string(),
         events_b: events.to_string(),
-        camera_a: camera_text(state),
-        camera_b: camera_text(state),
-        speed: String::new(),
-        speed_a: speed_text(speed),
-        speed_b: speed_text(state),
-    })
+        camera: Some(camera_text(state_a)).filter(|text| !text.is_empty()),
+        camera_a: camera_text(state_a),
+        camera_b: camera_text(state_b),
+        speed: speed_text(state_a),
+        speed_a: speed_text(state_a),
+        speed_b: speed_text(state_b),
+    }
+}
+
+/// Recording frame rate the replay timeline counts in, defaulting to 1080p59.94's
+/// clock when the document has no format yet.
+fn replay_fps(replay: Option<&crate::session::replay::ReplayDto>) -> (u32, u32) {
+    let num = replay
+        .map(|replay| replay.format.fps_num)
+        .filter(|fps| *fps != 0)
+        .unwrap_or(60_000);
+    let den = replay
+        .map(|replay| replay.format.fps_den)
+        .filter(|fps| *fps != 0)
+        .unwrap_or(1_001);
+    (num, den)
+}
+
+/// vMix 30 names the active channel set (`AB`, `ABC`, `ABCD`) instead of writing a
+/// count. A session can hold more channels than vMix's own four.
+fn channel_mode(channel_count: usize) -> String {
+    ('A'..).take(channel_count.clamp(1, 4)).collect()
+}
+
+/// A channel's speed as vMix writes it in the Replay API: whole percent of normal.
+fn speed_percent(state: Option<&ReplayChannelLive>) -> String {
+    let milli = state.map(|item| item.speed_milli).unwrap_or(1000).max(0);
+    format!("{}%", milli / 10)
 }
 
 /// Input kind of a flattened input, found through its source id. Scene ids use
@@ -481,7 +697,11 @@ fn bool_text(value: bool) -> &'static str {
 /// Non-drop timecode from a recording-timeline frame number, at the replay
 /// format's frame rate. A frame counter is what the replay bus counts, so this
 /// shows the same pace the deck's slider does.
-fn replay_timecode(frames: u64, fps_num: u32, fps_den: u32) -> String {
+///
+/// `frame_separator` is what vMix puts between the seconds and the frame count:
+/// the document's `timecode*` attributes carry the clock the deck already parses
+/// (`00:00:01:31`), while the Replay API writes `00:00:01.31`.
+fn replay_timecode(frames: u64, fps_num: u32, fps_den: u32, frame_separator: char) -> String {
     let whole = u64::from(fps_num.max(1) / fps_den.max(1));
     if whole == 0 {
         return String::new();
@@ -489,7 +709,7 @@ fn replay_timecode(frames: u64, fps_num: u32, fps_den: u32) -> String {
     let seconds = frames / whole;
     let rest = (frames % whole) as u32;
     format!(
-        "{:02}:{:02}:{:02}:{:02}",
+        "{:02}:{:02}:{:02}{frame_separator}{:02}",
         seconds / 3600,
         (seconds % 3600) / 60,
         seconds % 60,
@@ -648,7 +868,8 @@ mod tests {
             "version": 2,
             "inputs": [
                 {"id": 2, "guid": "bbb", "name": "Bars", "kind": "Bars"},
-                {"id": 524289, "guid": "replay-80001", "name": "Replay A", "kind": "Replay"}
+                {"id": 524289, "guid": "replay-80001", "name": "Replay A", "kind": "Replay"},
+                {"id": 524290, "guid": "replay-80002", "name": "Replay B", "kind": "Replay"}
             ],
             "scenes": [{
                 "id": 1,
@@ -658,8 +879,11 @@ mod tests {
             "units": [{"id": 1, "name": "MU1"}],
             "replay": {
                 "enabled": true,
-                "channels": [{"index": 0, "inputId": 524289, "playlistId": 1}],
-                "angles": [],
+                "channels": [
+                    {"index": 0, "inputId": 524289, "playlistId": 1},
+                    {"index": 1, "inputId": 524290}
+                ],
+                "angles": [{"id": 1, "name": "Cam 1"}, {"id": 2, "name": "Cam 2"}],
                 "events": [{"id": 1, "inFrame": 10, "outFrame": 20}],
                 "format": {"width": 640, "height": 360, "fpsNum": 60000, "fpsDen": 1001,
                            "profile": "Sq", "segmentFrames": 120},
@@ -739,6 +963,107 @@ mod tests {
                 .filter(|input| input.replay.is_none())
                 .count()
                 >= 1
+        );
+    }
+
+    /// vMix 30 reports all eight output slots and all sixteen overlay slots, and a
+    /// controller indexes straight into them.
+    #[test]
+    fn document_reports_eight_outputs_and_sixteen_overlays() {
+        let doc = sample_doc();
+        let xml = render_xml(&doc, &LiveSnapshot::default()).expect("xml");
+        let parsed =
+            vmix_core::from_str(&xml).unwrap_or_else(|error| panic!("parse {error}: {xml}"));
+        let outputs = parsed.outputs.expect("outputs");
+        assert_eq!(outputs.output.len(), 8);
+        assert_eq!(outputs.output[0].number, "1");
+        assert_eq!(outputs.output[7].number, "8");
+        assert!(
+            outputs
+                .output
+                .iter()
+                .all(|output| output.output_type == "output" && output.source == "Output")
+        );
+        assert!(outputs.output.iter().all(|output| output.omt.is_none()));
+        assert_eq!(parsed.overlays.overlay.len(), 16);
+        assert_eq!(parsed.overlays.overlay[15].number, "16");
+        assert!(parsed.overlays.overlay[15].input.is_none());
+    }
+
+    /// The Replay API document is the same `<replay>` node vMix puts on a Replay
+    /// input, and it parses back with `replay_from_str`.
+    #[test]
+    fn replay_api_document_round_trips_with_channels_and_cameras() {
+        let doc = replay_doc();
+        let live = replay_live_snapshot();
+        let xml = render_replay_xml(&doc, &live).expect("replay api");
+        assert!(xml.starts_with("<replay "), "{xml}");
+        let replay =
+            vmix_core::replay_from_str(&xml).unwrap_or_else(|error| panic!("parse {error}: {xml}"));
+        assert_eq!(replay.channel_mode, "AB");
+        assert_eq!(replay.cameras.len(), 2);
+        assert_eq!(replay.cameras[0].number, "1");
+        assert_eq!(replay.cameras[1].sync_frames.as_deref(), Some("0"));
+        let channel_a = replay.channel_by_name("A").expect("channel A");
+        assert_eq!(channel_a.playing, Some(true));
+        assert_eq!(channel_a.speed.as_deref(), Some("50%"));
+        assert_eq!(channel_a.timecode.as_deref(), Some("00:00:01.31"));
+        assert_eq!(channel_a.camera.as_deref(), Some("1"));
+        // Channel B is not being played, so its numbers sit at the top of the clock.
+        let channel_b = replay.channel_by_name("B").expect("channel B");
+        assert_eq!(channel_b.playing, Some(false));
+        assert_eq!(channel_b.timecode.as_deref(), Some("00:00:00.00"));
+        // Nothing follows the live edge, so the recorder's playhead is not known.
+        assert!(replay.now_timecode.is_none(), "{:?}", replay.now_timecode);
+    }
+
+    /// `nowTimecode` is the frame the recorder is writing, which only the channel
+    /// sitting at the live edge can name.
+    #[test]
+    fn replay_api_reports_the_live_edge_as_now_timecode() {
+        let doc = replay_doc();
+        let mut live = replay_live_snapshot();
+        let state = live.replay.channels.get_mut(&0).expect("channel A");
+        state.live = true;
+        state.position_frame = 180;
+        let xml = render_replay_xml(&doc, &live).expect("replay api");
+        let replay =
+            vmix_core::replay_from_str(&xml).unwrap_or_else(|error| panic!("parse {error}: {xml}"));
+        assert_eq!(replay.now_timecode.as_deref(), Some("00:00:03.03"));
+    }
+
+    #[test]
+    fn replay_events_api_lists_twenty_lists_and_the_filed_events() {
+        let doc = replay_doc();
+        let xml = render_replay_events_xml(&doc).expect("events api");
+        assert!(xml.starts_with("<events>"), "{xml}");
+        let events = vmix_core::replay_events_from_str(&xml)
+            .unwrap_or_else(|error| panic!("parse {error}: {xml}"));
+        assert_eq!(events.list.len(), 20);
+        assert_eq!(events.list[0].number, "1");
+        assert_eq!(events.list[19].number, "20");
+        assert_eq!(events.events().count(), 1);
+        let event = events.events().next().expect("one event");
+        // Event 1 runs from frame 10 to frame 20 at the format's 59.94 clock.
+        assert_eq!(event.id, "1");
+        assert_eq!(event.in_point, "00:00:00.10");
+        assert_eq!(event.out_point, "00:00:00.20");
+        // Two angles, both present in the recording, both described by name.
+        assert_eq!(event.description, vec!["Cam 1", "Cam 2"]);
+        assert_eq!(event.selected_angles, vec![true, true]);
+        assert_eq!(event.speed, "-1");
+    }
+
+    /// vMix answers both Replay endpoints with `Replay Input not found`, and so does
+    /// this layer, rather than pretending a session without Replay can replay.
+    #[test]
+    fn replay_api_needs_a_replay_input() {
+        let doc = sample_doc();
+        let error = render_replay_xml(&doc, &LiveSnapshot::default()).expect_err("no replay input");
+        assert_eq!(error, "Replay Input not found");
+        assert_eq!(
+            render_replay_events_xml(&doc).expect_err("no replay input"),
+            "Replay Input not found"
         );
     }
 
