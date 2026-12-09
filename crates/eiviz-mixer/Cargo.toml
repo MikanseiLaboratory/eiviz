@@ -39,9 +39,8 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tiny_http = "0.12"
-# vmix-rs main carries the vMix 30 model (0.3.0). Take the released version once
-# it is on crates.io.
-vmix-core = { git = "https://github.com/MikanseiLaboratory/vmix-rs", features = ["xml", "std"] }
+# vMix 30 model (Replay API, outputs 5-8, 16 overlay slots).
+vmix-core = { version = "0.3.0", features = ["xml", "std"] }
 vmx = { version = "0.3.1", features = ["wgpu"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "parking_lot"] }
 naga = { version = "30.0.1", default-features = false, features = ["wgsl-in"] }

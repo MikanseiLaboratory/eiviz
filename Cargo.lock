@@ -3135,7 +3135,8 @@ dependencies = [
 [[package]]
 name = "vmix-core"
 version = "0.3.0"
-source = "git+https://github.com/MikanseiLaboratory/vmix-rs#e4e43a08d6c423c424b5b131f83cb8475e868d97"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b3c84120ff8f3434f2a89fbc9909b24dbac63d6336c64eed1f876493bd08d2ed"
 dependencies = [
  "quick-xml",
  "serde",
