@@ -56,6 +56,8 @@ final class MixerController: ObservableObject {
     @Published var showPreferences = false
     @Published var showAddInput = false
     @Published var editingInput: InputEntry?
+    /// A Windows-only input kind is reported once per session load, not per input.
+    var desktopUnsupportedNotified = false
     @Published var showMixingUnit = false
     @Published var showSceneEditor = false
     @Published var showOverlay = false

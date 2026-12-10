@@ -538,6 +538,8 @@ int32_t mixer_video_set_playing(uint64_t id, uint32_t playing);
 int32_t mixer_video_set_loop(uint64_t id, uint32_t looping);
 int32_t mixer_video_seek(uint64_t id, int64_t hns);
 int32_t mixer_video_copy_info(uint64_t id, EivizVideoInfo *out);
+int32_t mixer_desktop_enum_targets(uint8_t *out, size_t cap);
+int32_t mixer_desktop_start(uint64_t id, const char *target, uint32_t cursor, uint32_t fps_num, uint32_t fps_den, uint32_t frame_buffer_frames);
 int32_t mixer_source_status(uint64_t id, EivizSourceStatus *out);
 int32_t mixer_source_copy_error(uint64_t id, uint8_t *out, size_t cap);
 int32_t mixer_omt_connect(uint64_t id, const char *address, uint32_t use_gpu, uint32_t frame_buffer_frames, uint32_t quality, uint32_t decode_exact);

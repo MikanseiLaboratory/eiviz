@@ -25,6 +25,9 @@ Even on a Resizable BAR system, GPU upload heaps may be unavailable — for exam
 
 Any GPU with Direct3D 12 support can run.
 
+Desktop capture needs Windows 10 version 2004 (build 19041) or newer and the DX12 renderer.
+It is not available on macOS or Linux.
+
 ## macOS
 
 The target is **macOS 14 or later on Apple Silicon**.

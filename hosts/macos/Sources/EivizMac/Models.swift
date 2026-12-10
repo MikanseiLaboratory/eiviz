@@ -10,6 +10,7 @@ enum InputKind: String, Codable, CaseIterable {
     case omt = "OMT"
     case ndi = "NDI"
     case uvc = "UVC"
+    case desktop = "Desktop"
     case mix = "Mix"
     case audio = "Audio"
     case deckLink = "DeckLink"
@@ -23,6 +24,7 @@ enum InputKind: String, Codable, CaseIterable {
         case .omt: return "OMT"
         case .ndi: return "NDI®"
         case .uvc: return "UVC"
+        case .desktop: return "Desktop"
         case .mix: return "Mix"
         case .audio: return "Audio"
         case .deckLink: return "DeckLink"
@@ -36,6 +38,7 @@ enum InputKind: String, Codable, CaseIterable {
         case "OMT", "Omt": self = .omt
         case "NDI", "Ndi": self = .ndi
         case "UVC", "Uvc": self = .uvc
+        case "Desktop", "desktop": self = .desktop
         case "DeckLink", "deckLink", "decklink": self = .deckLink
         default:
             guard let value = InputKind(rawValue: raw) else {
@@ -349,6 +352,8 @@ struct InputEntry: Identifiable, Codable, Hashable {
     var captureHeight: UInt32 = 0
     var captureFpsNum: UInt32 = 0
     var captureFpsDen: UInt32 = 0
+    /// Draw the OS cursor in a desktop capture (Windows only).
+    var desktopCursor: Bool = true
     var tags: [String] = []
     var mixSource: MixSource = .muProgram
     var mixTargetId: UInt64 = 0
@@ -383,6 +388,7 @@ struct InputEntry: Identifiable, Codable, Hashable {
         case keepFullOnMultiview, omtQuality, ndiQualityPolicy
         case videoLoop, videoPlayWhen, videoRestartWhen, videoPauseWhen
         case guid, captureWidth, captureHeight, captureFpsNum, captureFpsDen, tags
+        case desktopCursor
         case mixSource, mixTargetId
         case audioCaptureMode, audioDeviceKind, audioDeviceId, audioMapLeft, audioMapRight
         case audioProcessExe, audioProcessAumid, decklinkMode
@@ -474,6 +480,7 @@ struct InputEntry: Identifiable, Codable, Hashable {
         captureHeight = try container.decodeIfPresent(UInt32.self, forKey: .captureHeight) ?? 0
         captureFpsNum = try container.decodeIfPresent(UInt32.self, forKey: .captureFpsNum) ?? 0
         captureFpsDen = try container.decodeIfPresent(UInt32.self, forKey: .captureFpsDen) ?? 0
+        desktopCursor = try container.decodeIfPresent(Bool.self, forKey: .desktopCursor) ?? true
         tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
         mixSource = try container.decodeIfPresent(MixSource.self, forKey: .mixSource) ?? .muProgram
         mixTargetId = try container.decodeIfPresent(UInt64.self, forKey: .mixTargetId) ?? 0

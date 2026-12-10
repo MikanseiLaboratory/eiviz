@@ -98,7 +98,7 @@ public partial class MainWindow
         dialog.BindTags(_session);
         if (await ModalHost.ShowAsync(this, dialog) != true)
             return;
-        if (dialog.Kind is not (InputKind.Color or InputKind.Bars or InputKind.Mix or InputKind.Audio or InputKind.Replay) && dialog.ResultPath is null)
+        if (dialog.Kind is not (InputKind.Color or InputKind.Bars or InputKind.Mix or InputKind.Audio or InputKind.Replay or InputKind.Desktop) && dialog.ResultPath is null)
             return;
         var id = dialog.Kind == InputKind.Replay
             ? NextReplayInputId()
@@ -201,7 +201,7 @@ public partial class MainWindow
         dialog.Load(input);
         if (await ModalHost.ShowAsync(this, dialog) != true)
             return;
-        if (dialog.Kind is not (InputKind.Color or InputKind.Bars or InputKind.Mix or InputKind.Audio) && dialog.ResultPath is null)
+        if (dialog.Kind is not (InputKind.Color or InputKind.Bars or InputKind.Mix or InputKind.Audio or InputKind.Desktop) && dialog.ResultPath is null)
             return;
         try
         {
@@ -294,6 +294,12 @@ public partial class MainWindow
                     && input.OmtDecodeExact == (dialog.Kind == InputKind.OMT && dialog.ResultOmtDecodeExact)
                     && input.FrameBufferFrames == dialog.ResultFrameBufferFrames
                     && (dialog.Kind != InputKind.NDI || input.NdiQualityPolicy == dialog.ResultNdiQualityPolicy))
+                || (dialog.Kind == InputKind.Desktop
+                    && input.PathOrAddress == dialog.ResultPath
+                    && input.DesktopCursor == dialog.ResultDesktopCursor
+                    && input.CaptureFpsNum == dialog.ResultCaptureFpsNum
+                    && input.CaptureFpsDen == dialog.ResultCaptureFpsDen
+                    && input.FrameBufferFrames == dialog.ResultFrameBufferFrames)
                 || (dialog.Kind == InputKind.Mix
                     && input.MixSource == dialog.ResultMixSource
                     && input.MixTargetId == dialog.ResultMixTargetId
@@ -320,7 +326,7 @@ public partial class MainWindow
         input.ToneLevelDbfs = dialog.Kind is InputKind.Color or InputKind.Bars ? dialog.ResultToneLevelDbfs : -20;
         input.UseGpu = dialog.Kind == InputKind.OMT && dialog.ResultUseGpu;
         input.OmtDecodeExact = dialog.Kind == InputKind.OMT && dialog.ResultOmtDecodeExact;
-        input.FrameBufferFrames = dialog.Kind is InputKind.OMT or InputKind.NDI or InputKind.Video or InputKind.UVC or InputKind.Mix or InputKind.DeckLink
+        input.FrameBufferFrames = dialog.Kind is InputKind.OMT or InputKind.NDI or InputKind.Video or InputKind.UVC or InputKind.Desktop or InputKind.Mix or InputKind.DeckLink
             ? dialog.ResultFrameBufferFrames
             : 1;
         input.DecklinkMode = dialog.Kind == InputKind.DeckLink ? dialog.ResultDecklinkMode : "";
@@ -349,6 +355,7 @@ public partial class MainWindow
         input.DecodePath = dialog.Kind is InputKind.Video or InputKind.UVC
             ? dialog.ResultDecodePath
             : InputDecodePath.Auto;
+        input.DesktopCursor = dialog.Kind == InputKind.Desktop ? dialog.ResultDesktopCursor : true;
         input.VideoPlayWhen = dialog.Kind == InputKind.Video ? dialog.ResultVideoPlayWhen : VideoPlayWhen.Never;
         input.VideoRestartWhen = dialog.Kind == InputKind.Video ? dialog.ResultVideoRestartWhen : VideoTriggerWhen.Never;
         input.VideoPauseWhen = dialog.Kind == InputKind.Video ? dialog.ResultVideoPauseWhen : VideoTriggerWhen.Never;
@@ -436,6 +443,19 @@ public partial class MainWindow
                 input.CaptureFpsNum = dialog.ResultCaptureFpsNum;
                 input.CaptureFpsDen = dialog.ResultCaptureFpsDen;
                 MixerApply.StartUvc(input.Id, dialog.ResultPath!, dialog.ResultCaptureWidth, dialog.ResultCaptureHeight, dialog.ResultCaptureFpsNum, dialog.ResultCaptureFpsDen, input.FrameBufferFrames, decodePath: input.DecodePath);
+                break;
+            case InputKind.Desktop:
+                input.CaptureWidth = dialog.ResultCaptureWidth;
+                input.CaptureHeight = dialog.ResultCaptureHeight;
+                input.CaptureFpsNum = dialog.ResultCaptureFpsNum;
+                input.CaptureFpsDen = dialog.ResultCaptureFpsDen;
+                MixerApply.StartDesktop(
+                    input.Id,
+                    dialog.ResultPath!,
+                    input.DesktopCursor,
+                    input.CaptureFpsNum,
+                    input.CaptureFpsDen,
+                    input.FrameBufferFrames);
                 break;
             case InputKind.Mix:
                 if (dialog.ResultMixSource != MixSource.SessionMultiview)
@@ -1394,6 +1414,14 @@ public partial class MainWindow
             }
             else if (input.Kind == InputKind.UVC)
                 MixerApply.StartUvc(input.Id, input.PathOrAddress, input.CaptureWidth, input.CaptureHeight, input.CaptureFpsNum, input.CaptureFpsDen, input.FrameBufferFrames, decodePath: input.DecodePath);
+            else if (input.Kind == InputKind.Desktop)
+                MixerApply.StartDesktop(
+                    input.Id,
+                    input.PathOrAddress,
+                    input.DesktopCursor,
+                    input.CaptureFpsNum == 0 ? 60u : input.CaptureFpsNum,
+                    input.CaptureFpsDen == 0 ? 1u : input.CaptureFpsDen,
+                    input.FrameBufferFrames);
         }
     }
 

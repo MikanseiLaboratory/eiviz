@@ -760,6 +760,9 @@ fn input_type(kind: InputKind) -> String {
         InputKind::OMT => "OMT",
         InputKind::NDI => "NDI",
         InputKind::UVC => "Capture",
+        // vMix has no desktop source type; its Capture type is the closest
+        // equivalent and keeps the exported XML loadable there.
+        InputKind::Desktop => "Capture",
         InputKind::Mix => "Mix",
         InputKind::Audio => "Audio",
         InputKind::DeckLink => "DeckLink",

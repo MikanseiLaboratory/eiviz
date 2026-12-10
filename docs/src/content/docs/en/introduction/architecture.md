@@ -211,6 +211,7 @@ the platform import step differs. The selected profile is logged at startup as
 | Stage | Windows | macOS | Linux |
 |---|---|---|---|
 | File / UVC decode | Media Foundation with hardware transforms and a D3D manager | AVFoundation / VideoToolbox into `CVMetalTextureCache` | Vulkan Video |
+| Desktop capture | Windows.Graphics.Capture into a shared D3D11 texture, then the DX12 ring | Not supported | Not supported |
 | Frame upload | ReBAR or Vulkan host-visible ring | Unified-memory shared `MTLTexture` ring | Vulkan staging/host-visible |
 | NDI ingest | ReBAR / Vulkan ingest ring | Unified-memory ring with frame leases | Vulkan ingest ring |
 | MP4 export | Media Foundation hardware H.264/HEVC | AVAssetWriter / VideoToolbox H.264/HEVC | Not available |

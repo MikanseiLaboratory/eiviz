@@ -576,6 +576,15 @@ public partial class App : Application
                 case InputKind.UVC when !network && !string.IsNullOrWhiteSpace(input.PathOrAddress):
                     MixerApply.StartUvc(input.Id, input.PathOrAddress, input.CaptureWidth, input.CaptureHeight, input.CaptureFpsNum, input.CaptureFpsDen, input.FrameBufferFrames, decodePath: input.DecodePath);
                     break;
+                case InputKind.Desktop when !network && !string.IsNullOrWhiteSpace(input.PathOrAddress):
+                    MixerApply.StartDesktop(
+                        input.Id,
+                        input.PathOrAddress,
+                        input.DesktopCursor,
+                        input.CaptureFpsNum == 0 ? 60u : input.CaptureFpsNum,
+                        input.CaptureFpsDen == 0 ? 1u : input.CaptureFpsDen,
+                        input.FrameBufferFrames);
+                    break;
                 case InputKind.OMT when network && !string.IsNullOrWhiteSpace(input.PathOrAddress):
                     MixerApply.ConnectOmt(
                         input.Id,

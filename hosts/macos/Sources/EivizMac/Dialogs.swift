@@ -1503,6 +1503,12 @@ struct AddInputView: View {
             Text(L10n.t("settings.decklinkInputHelp"))
                 .foregroundStyle(EivizTheme.dim)
                 .fixedSize(horizontal: false, vertical: true)
+        case "Desktop":
+            // Windows-only. A session written there still opens and edits, but
+            // the capture itself cannot start on this host.
+            Text(L10n.t("msg.desktopUnsupported"))
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
         case "Audio":
             Picker(L10n.t("audio.capture"), selection: $audioMode) {
                 Text(L10n.t("audio.mic")).tag(AudioCaptureMode.mic)
@@ -1920,6 +1926,9 @@ struct AddInputView: View {
             input.pathOrAddress = selectedDeckLink
             input.decklinkMode = selectedDeckLinkMode
             input.frameBufferFrames = max(1, min(8, decklinkBuffer))
+        case "Desktop":
+            mixer.presentInputError(L10n.t("msg.desktopUnsupported"), editing: editing != nil)
+            return false
         case "Mix":
             if mixTargetId == 0 {
                 mixTargetId = mixer.session.units.first?.id

@@ -609,6 +609,8 @@ internal static class SessionStore
         public uint CaptureHeight { get; set; }
         public uint CaptureFpsNum { get; set; }
         public uint CaptureFpsDen { get; set; }
+        /// Draw the OS cursor in a desktop capture.
+        public bool DesktopCursor { get; set; } = true;
         public List<string> Tags { get; set; } = [];
         public MixSource MixSource { get; set; } = MixSource.MuProgram;
         public ulong MixTargetId { get; set; }
@@ -653,6 +655,7 @@ internal static class SessionStore
             CaptureHeight = input.CaptureHeight,
             CaptureFpsNum = input.CaptureFpsNum,
             CaptureFpsDen = input.CaptureFpsDen,
+            DesktopCursor = input.DesktopCursor,
             Tags = [.. input.Tags],
             MixSource = input.Kind == InputKind.Mix ? input.MixSource : MixSource.MuProgram,
             MixTargetId = input.Kind == InputKind.Mix ? input.MixTargetId : 0,
@@ -698,6 +701,7 @@ internal static class SessionStore
             CaptureHeight = CaptureHeight,
             CaptureFpsNum = CaptureFpsNum,
             CaptureFpsDen = CaptureFpsDen,
+            DesktopCursor = DesktopCursor,
             Tags = TagCatalog.NormalizeList(Tags),
             MixSource = Kind == InputKind.Mix ? MixSource : MixSource.MuProgram,
             MixTargetId = Kind == InputKind.Mix ? MixTargetId : 0,
@@ -900,6 +904,7 @@ internal sealed class InputKindJsonConverter : JsonConverter<InputKind>
             "OMT" or "Omt" or "omt" => InputKind.OMT,
             "NDI" or "Ndi" or "ndi" => InputKind.NDI,
             "UVC" or "Uvc" or "uvc" => InputKind.UVC,
+            "Desktop" or "desktop" => InputKind.Desktop,
             "Color" or "color" => InputKind.Color,
             "Bars" or "bars" => InputKind.Bars,
             "Black" or "black" => InputKind.Black,
@@ -919,6 +924,7 @@ internal sealed class InputKindJsonConverter : JsonConverter<InputKind>
             InputKind.OMT => "OMT",
             InputKind.NDI => "NDI",
             InputKind.UVC => "UVC",
+            InputKind.Desktop => "Desktop",
             InputKind.Audio => "Audio",
             _ => value.ToString()
         });
