@@ -1127,8 +1127,9 @@ struct ReplayView: View {
         if stats?.state == 1 {
             let alert = NSAlert()
             alert.messageText = L10n.t("replay.exportWhileRecording")
-            alert.addButton(withTitle: "OK")
-            alert.addButton(withTitle: "Cancel")
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: L10n.t("replay.exportStart"))
+            alert.addButton(withTitle: L10n.t("dialog.cancel"))
             if alert.runModal() != .alertFirstButtonReturn { return }
         }
         let segments = exportSegments(mode: exportMode, document: document)
@@ -2058,7 +2059,8 @@ struct ReplayView: View {
         if clips > 0 {
             let alert = NSAlert()
             alert.messageText = L10n.format("replay.playlistDeleteClips", "\(clips)")
-            alert.addButton(withTitle: L10n.t("dialog.ok"))
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: L10n.t("replay.playlistRemove"))
             alert.addButton(withTitle: L10n.t("dialog.cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }

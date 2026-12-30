@@ -597,7 +597,8 @@ struct ReplaySettingsView: View {
         if !users.isEmpty {
             let alert = NSAlert()
             alert.messageText = L10n.format("replay.angleInUseDeleteClips", "\(users.count)")
-            alert.addButton(withTitle: L10n.t("dialog.ok"))
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: L10n.t("replay.removeAngle"))
             alert.addButton(withTitle: L10n.t("dialog.cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
             // The copy Apply publishes has to lose them too, and the ids are what tell
@@ -798,7 +799,8 @@ struct ReplaySettingsView: View {
         if !stranded.isEmpty {
             let alert = NSAlert()
             alert.messageText = L10n.format("replay.orphanClips", "\(stranded.count)")
-            alert.addButton(withTitle: L10n.t("dialog.ok"))
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: L10n.t("replay.apply"))
             alert.addButton(withTitle: L10n.t("dialog.cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
             rememberDeleted(stranded)
