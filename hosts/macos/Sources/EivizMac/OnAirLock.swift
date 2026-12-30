@@ -99,7 +99,7 @@ final class EivizAppDelegate: NSObject, NSApplicationDelegate {
         alert.messageText = L10n.t("chrome.onAirLockOn")
         alert.informativeText = L10n.t("msg.onAirLock")
         alert.alertStyle = .warning
-        alert.addButton(withTitle: L10n.t("dialog.cancel"))
+        alert.addButton(withTitle: L10n.t("dialog.ok"))
         alert.runModal()
         return .terminateCancel
     }

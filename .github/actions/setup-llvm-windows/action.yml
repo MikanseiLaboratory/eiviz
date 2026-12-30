@@ -12,8 +12,8 @@ runs:
       id: cache-key
       shell: pwsh
       run: |
-        $llvm = if ($env:LLVM_VERSION) { $env:LLVM_VERSION } else { '20.1.8' }
-        echo "key=eiviz-llvm-v1-$llvm-${{ runner.os }}" >> $env:GITHUB_OUTPUT
+        $llvm = if ($env:LLVM_VERSION) { $env:LLVM_VERSION } else { '22.1.8' }
+        echo "key=eiviz-llvm-v2-$llvm-${{ runner.os }}" >> $env:GITHUB_OUTPUT
         echo "llvm_version=$llvm" >> $env:GITHUB_OUTPUT
 
     - name: Restore cache
@@ -27,15 +27,60 @@ runs:
       if: steps.cache-restore.outputs.cache-hit != 'true'
       shell: pwsh
       run: |
-        if (Test-Path "C:\Program Files\LLVM\bin\clang.exe") {
-          Write-Host "LLVM already installed"
+        $ErrorActionPreference = 'Stop'
+        $desired = '${{ steps.cache-key.outputs.llvm_version }}'
+        $clang = 'C:\Program Files\LLVM\bin\clang.exe'
+
+        function Get-ClangVersion([string]$path) {
+          if (-not (Test-Path $path)) { return $null }
+          $line = (& $path --version 2>&1 | Select-Object -First 1) -as [string]
+          if ($line -match 'clang version ([0-9]+(?:\.[0-9]+)+)') {
+            return $Matches[1]
+          }
+          return $null
+        }
+
+        $installed = Get-ClangVersion $clang
+        if ($installed -eq $desired) {
+          Write-Host "LLVM $installed already installed"
         } else {
-          choco install llvm --version=${{ steps.cache-key.outputs.llvm_version }} -y
+          if ($installed) {
+            Write-Host "Found LLVM $installed, upgrading to $desired via Chocolatey..."
+            choco upgrade llvm --version=$desired --allow-downgrade -y --no-progress
+            if ($LASTEXITCODE -ne 0 -or (Get-ClangVersion $clang) -ne $desired) {
+              Write-Host "choco upgrade did not yield LLVM $desired (exit $LASTEXITCODE); retrying with choco install --force..."
+              choco install llvm --version=$desired --allow-downgrade --force -y --no-progress
+            }
+          } else {
+            Write-Host "LLVM not found, installing $desired via Chocolatey..."
+            choco install llvm --version=$desired --allow-downgrade -y --no-progress
+          }
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to install LLVM $desired via Chocolatey (exit $LASTEXITCODE)"
+          }
+          $actual = Get-ClangVersion $clang
+          if ($actual -ne $desired) {
+            throw "Expected LLVM $desired at $clang, but found '$actual'"
+          }
+          Write-Host "Installed LLVM $actual"
         }
 
     - name: Setup environment
       shell: pwsh
       run: |
+        $ErrorActionPreference = 'Stop'
+        $desired = '${{ steps.cache-key.outputs.llvm_version }}'
+        $clang = 'C:\Program Files\LLVM\bin\clang.exe'
+        $libclang = 'C:\Program Files\LLVM\bin\libclang.dll'
+        if (-not (Test-Path $clang) -or -not (Test-Path $libclang)) {
+          throw "LLVM installation is incomplete under C:\Program Files\LLVM\bin"
+        }
+        $versionLine = (& $clang --version 2>&1 | Select-Object -First 1) -as [string]
+        Write-Host $versionLine
+        $actual = if ($versionLine -match 'clang version ([0-9]+(?:\.[0-9]+)+)') { $Matches[1] } else { $null }
+        if ($actual -ne $desired) {
+          throw "Expected LLVM $desired at $clang, but got: $versionLine"
+        }
         "C:\Program Files\LLVM\bin" | Out-File $env:GITHUB_PATH -Append -Encoding utf8
         "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 

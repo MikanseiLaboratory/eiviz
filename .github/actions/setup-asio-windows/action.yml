@@ -1,9 +1,11 @@
 name: Setup ASIO SDK on Windows
 description: >-
-  Pre-extract the Steinberg ASIO SDK and point CPAL_ASIO_DIR at it so cpal's
-  asio-sys build script does not download and Expand-Archive it itself. That
-  path fails on current Windows runners because PowerShell 7's archive module
-  cannot resolve ExtractToDirectory, which breaks every cold build of cpal.
+  Pre-extract the Steinberg ASIO SDK, point CPAL_ASIO_DIR at it so cpal's
+  asio-sys build script does not download and Expand-Archive it itself (which
+  fails on current Windows runners because PowerShell 7's archive module
+  cannot resolve ExtractToDirectory), and add the SDK root to CXXFLAGS and
+  BINDGEN_EXTRA_CLANG_ARGS so ASIO SDK 2.3.5+ root-relative includes resolve
+  under asio-sys 0.4.0.
 
 runs:
   using: composite
@@ -24,11 +26,28 @@ runs:
         tar.exe -xf $zip -C $root
         $sdk = Get-ChildItem $root -Directory | Where-Object { $_.Name -like 'ASIO*' } | Select-Object -First 1
         if (-not $sdk) { throw 'ASIO SDK archive does not contain an ASIOSDK directory' }
-        $required = @('common\asio.h', 'host\asiodrivers.cpp', 'host\pc\asiolist.cpp')
+        $required = @('common\asio.h', 'host\asiodrivers.cpp', 'host\pc\asiolist.cpp', 'host\pc\asiolist.h')
         foreach ($rel in $required) {
           if (-not (Test-Path (Join-Path $sdk.FullName $rel))) {
             throw "ASIO SDK is missing $rel"
           }
         }
-        "CPAL_ASIO_DIR=$($sdk.FullName)" >> $env:GITHUB_ENV
-        Write-Host "CPAL_ASIO_DIR=$($sdk.FullName)"
+        # Steinberg ASIO SDK 2.3.5 changed internal headers (e.g. host/asiodrivers.h)
+        # to use SDK-root-relative includes such as "host/pc/asiolist.h" and "common/...",
+        # whereas asio-sys 0.4.0's build.rs only adds host/, host/pc/, and common/ to the
+        # include search path (not the SDK root itself). Append the SDK root to both
+        # CXXFLAGS (for MSVC compilation via cc) and BINDGEN_EXTRA_CLANG_ARGS (for bindgen,
+        # using forward slashes because bindgen parses it with shlex where backslashes escape).
+        $sdkWin = $sdk.FullName
+        $sdkPosix = $sdkWin -replace '\\', '/'
+        $cxxFlag = "/I$sdkWin"
+        $bindgenFlag = "-I$sdkPosix"
+        $cxxFlags = if ([string]::IsNullOrWhiteSpace($env:CXXFLAGS)) { $cxxFlag } else { "$($env:CXXFLAGS) $cxxFlag" }
+        $bindgenArgs = if ([string]::IsNullOrWhiteSpace($env:BINDGEN_EXTRA_CLANG_ARGS)) { $bindgenFlag } else { "$($env:BINDGEN_EXTRA_CLANG_ARGS) $bindgenFlag" }
+
+        "CPAL_ASIO_DIR=$sdkWin" >> $env:GITHUB_ENV
+        "CXXFLAGS=$cxxFlags" >> $env:GITHUB_ENV
+        "BINDGEN_EXTRA_CLANG_ARGS=$bindgenArgs" >> $env:GITHUB_ENV
+        Write-Host "CPAL_ASIO_DIR=$sdkWin"
+        Write-Host "CXXFLAGS=$cxxFlags"
+        Write-Host "BINDGEN_EXTRA_CLANG_ARGS=$bindgenArgs"
